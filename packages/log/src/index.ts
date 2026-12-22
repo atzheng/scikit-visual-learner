@@ -5,7 +5,7 @@ export type * from './messages';
 export { createAssembler } from './assemble';
 export type { Assembler } from './assemble';
 export { validateLog } from './validate';
-export { buildGraph, MAX_NODES } from './graph';
+export { buildGraph, chipBoxes, MAX_NODES, withChipBoxes } from './graph';
 export type {
   GraphModel,
   GNode,

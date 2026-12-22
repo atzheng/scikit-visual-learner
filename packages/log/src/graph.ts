@@ -219,6 +219,39 @@ export interface BuildOptions {
   maxNodes?: number;
 }
 
+const chipBoxCache = new WeakMap<EventLog, ReadonlyMap<string, InstanceNode>>();
+
+/**
+ * The boxes folded temporaries would have (svl-44t), by `GEdge.chip.node`: the instance nodes of the graph with
+ * nothing folded and no cap, so every chip has one. The other nodes of that graph are the folded graph's own
+ * ids. Built on first use, once per log.
+ */
+export function chipBoxes(log: EventLog): ReadonlyMap<string, InstanceNode> {
+  let boxes = chipBoxCache.get(log);
+  if (!boxes) {
+    const open = buildGraph(log, { fold: false, maxNodes: Infinity });
+    boxes = new Map(open.nodes.flatMap((n) => (n.kind === 'instance' ? [[n.id, n]] : [])));
+    chipBoxCache.set(log, boxes);
+  }
+  return boxes;
+}
+
+/**
+ * `model` plus the boxes of the chips in `ids`, for code that looks a node up by id (a card shown for a
+ * temporary: its attributes and docs). Wires, steps and every other node stay as they are.
+ */
+export function withChipBoxes(
+  model: GraphModel,
+  log: EventLog,
+  ids: ReadonlySet<string>,
+): GraphModel {
+  const chips = model.edges.flatMap((e) => (e.chip && ids.has(e.chip.node) ? [e.chip.node] : []));
+  if (chips.length === 0) return model;
+  const boxes = chipBoxes(log);
+  const added = [...new Set(chips)].flatMap((id) => boxes.get(id) ?? []);
+  return { ...model, nodes: [...model.nodes, ...added] };
+}
+
 export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
   const { values, sites } = log;
   const typeOf = (t: Token): string => values[t]?.type ?? '';

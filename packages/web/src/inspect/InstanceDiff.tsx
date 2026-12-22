@@ -1,4 +1,4 @@
-import { stateAt, type ValueSummary } from '@machines/log';
+import { stateAt, withChipBoxes, type ValueSummary } from '@machines/log';
 import { attrDocTarget } from '@machines/render';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { returnFocus } from '../diagram/focus';
@@ -22,7 +22,8 @@ import { ValueBody } from './Preview';
  * carry a "●" and the word "changed" (never colour alone). Each value opens its preview.
  */
 export function InstanceDiff() {
-  const model = useStore((s) => s.model);
+  const folded = useStore((s) => s.model);
+  const openChips = useStore((s) => s.openChips);
   const log = useStore((s) => s.log);
   const step = useStore((s) => s.step);
   const selection = useStore((s) => s.selection);
@@ -47,6 +48,11 @@ export function InstanceDiff() {
     [],
   );
   const openDocsFn = useContext(DocsOpenerContext);
+  // a temporary shown as a card has a panel like any object's (svl-44t)
+  const model = useMemo(
+    () => (folded && log ? withChipBoxes(folded, log, openChips) : folded),
+    [folded, log, openChips],
+  );
 
   const state = useMemo(
     () => (model && log ? stateAt(model, log, clampStep(step, model.steps.length)) : null),
@@ -87,7 +93,8 @@ export function InstanceDiff() {
   if (!target || !log || !visible) return null;
 
   const rows = attrRows(target.before, target.after, log.values);
-  const title = target.node.varName ?? target.node.className;
+  const temporary = openChips.has(target.node.id) && !folded?.nodes.includes(target.node);
+  const title = target.node.varName ?? `${temporary ? 'temporary ' : ''}${target.node.className}`;
   const changedCount = rows.filter((r) => r.changed).length;
   const toggle = (id: string) => setOpen(open === id ? null : id);
   const openDocs = (name: string) => {

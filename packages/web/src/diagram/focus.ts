@@ -8,6 +8,8 @@ export function returnFocus(opener: Element | null, node: string): void {
   const places = [
     () => (opener === document.body ? null : opener),
     () => document.querySelector(`${card} g.md-node[data-node="${CSS.escape(node)}"]`),
+    // a temporary shown as a card (svl-44t)
+    () => document.querySelector(`.md-chipcard g.md-node[data-node="${CSS.escape(node)}"]`),
     () => document.querySelector(`${card} g.md-node[aria-current="step"]`),
     () => document.querySelector(`.diagram-pane ${card} [tabindex="0"]`),
   ];

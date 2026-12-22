@@ -78,3 +78,21 @@ describe('run() and the previous run', () => {
     expect(s.step).toBe(s.model!.steps.length);
   });
 });
+
+describe('temporaries shown as cards (svl-44t)', () => {
+  test('toggling keeps the model and the step; folding closes its panel; a run folds all', async () => {
+    const model = useStore.getState().model;
+    useStore.getState().toggleChip('i:t');
+    expect([...useStore.getState().openChips]).toEqual(['i:t']);
+    expect(useStore.getState().model).toBe(model);
+    expect(useStore.getState().step).toBe(2);
+    useStore.setState({ selection: { node: 'i:t' } });
+    useStore.getState().toggleChip('i:t');
+    expect(useStore.getState().openChips.size).toBe(0);
+    expect(useStore.getState().selection).toEqual({});
+    useStore.getState().toggleChip('i:t');
+    runImpl = async () => undefined;
+    await useStore.getState().run();
+    expect(useStore.getState().openChips.size).toBe(0);
+  });
+});

@@ -1,6 +1,6 @@
-import type { DocTarget } from '@machines/log';
+import { withChipBoxes, type DocTarget } from '@machines/log';
 import type { MethodDocTarget } from '@machines/render';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { DocsPanel } from '../docs/DocsPanel';
 import { docRequest } from '../docs/model';
 import { returnFocus } from './focus';
@@ -44,8 +44,14 @@ export function ViewToggle() {
 
 /** The docs "?" panel: `openDocs` goes to a renderer, `docsPanel` is drawn next to the diagram. */
 export function useDocs() {
-  const model = useStore((s) => s.model);
+  const folded = useStore((s) => s.model);
   const log = useStore((s) => s.log);
+  const openChips = useStore((s) => s.openChips);
+  // the docs of a temporary's card look its box up too (svl-44t)
+  const model = useMemo(
+    () => (folded && log ? withChipBoxes(folded, log, openChips) : folded),
+    [folded, log, openChips],
+  );
   const step = useStore((s) => s.step);
   const [docs, setDocs] = useState<{ target: DocTarget; nodeId: string } | null>(null);
   const docsOpener = useRef<Element | null>(null);
