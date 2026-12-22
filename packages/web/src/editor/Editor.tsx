@@ -70,7 +70,7 @@ export interface EditorProps {
    */
   runSource?: string;
   /** Debounced report of the innermost call site under the cursor (null when none). */
-  onSiteAtCursor?(site: SpanSite | null): void;
+  onSiteAtCursor?(site: SpanSite | null, offset: number): void;
   /** Receives the controller once the view exists. */
   controllerRef?: { current: EditorController | null };
 }
@@ -352,7 +352,8 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
         const { sites: ss, runSource: rs, onSiteAtCursor: cb } = devOverride ?? latest.current;
         if (!cb) return;
         const doc = view.state.doc.toString();
-        cb(ss && sitesValid(rs, doc) ? siteAt(ss, view.state.selection.main.head, doc) : null);
+        const head = view.state.selection.main.head;
+        cb(ss && sitesValid(rs, doc) ? siteAt(ss, head, doc) : null, head);
       }, CURSOR_DEBOUNCE_MS);
     };
 

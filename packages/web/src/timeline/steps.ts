@@ -1,5 +1,6 @@
 /** Pure step logic: keyboard stepping, event/site/node lookups. No React, no DOM. */
 import type { EventLog, GraphModel, RunStatus } from '@machines/log';
+import { siteRange } from '../editor/spans';
 
 export function clampStep(step: number, max: number): number {
   return Math.min(Math.max(0, Math.trunc(step) || 0), Math.max(0, max));
@@ -134,32 +135,111 @@ export function eventSiteId(log: EventLog, i: number): number | null {
   return m.get(i) ?? null;
 }
 
-const nodeBySite = new WeakMap<GraphModel, { log: EventLog; map: Map<number, string> }>();
+/** One run of a box at a call site. `text` is set for an expression or store box. */
+interface SiteExec {
+  id: string;
+  i: number;
+  expr: boolean;
+  text?: string;
+}
 
-/** The box drawn for a call site (the editor cursor's site), or null. Function boxes win over instances. */
-export function nodeForSite(model: GraphModel, log: EventLog, siteId: number): string | null {
-  let c = nodeBySite.get(model);
-  if (!c || c.log !== log) {
-    const map = new Map<number, string>();
-    const add = (i: number, id: string): void => {
-      const s = eventSiteId(log, i);
-      if (s !== null && !map.has(s)) map.set(s, id);
-    };
-    for (const n of model.nodes) {
-      if (
-        n.kind === 'call' ||
-        n.kind === 'expr' ||
-        n.kind === 'store' ||
-        n.kind === 'import' ||
-        n.kind === 'def'
-      )
-        for (const e of n.executions) add(e.i, n.id);
-    }
-    for (const n of model.nodes) if (n.kind === 'instance') add(n.createdAt, n.id);
-    c = { log, map };
-    nodeBySite.set(model, c);
+const execsBySite = new WeakMap<GraphModel, { log: EventLog; map: Map<number, SiteExec[]> }>();
+
+function siteExecs(model: GraphModel, log: EventLog): Map<number, SiteExec[]> {
+  let c = execsBySite.get(model);
+  if (c && c.log === log) return c.map;
+  const map = new Map<number, SiteExec[]>();
+  const add = (i: number, id: string, expr: boolean, text?: string): void => {
+    const s = eventSiteId(log, i);
+    if (s === null) return;
+    let list = map.get(s);
+    if (!list) map.set(s, (list = []));
+    list.push({ id, i, expr, ...(text === undefined ? {} : { text }) });
+  };
+  for (const n of model.nodes) {
+    if (n.kind === 'expr' || n.kind === 'store')
+      for (const e of n.executions) add(e.i, n.id, true, n.text);
+    else if (n.kind === 'call' || n.kind === 'import' || n.kind === 'def')
+      for (const e of n.executions) add(e.i, n.id, false);
   }
-  return c.map.get(siteId) ?? null;
+  // an instance stands for its site when no box does: a constructor call (whose arguments may have expression
+  // boxes), or a statement without one
+  for (const n of model.nodes)
+    if (n.kind === 'instance') {
+      const s = eventSiteId(log, n.createdAt);
+      if (s === null) continue;
+      const boxes = map.get(s) ?? [];
+      const free = log.sites?.[s]?.kind === 'call' ? boxes.every((x) => x.expr) : boxes.length === 0;
+      if (free) add(n.createdAt, n.id, false);
+    }
+  c = { log, map };
+  execsBySite.set(model, c);
+  return map;
+}
+
+/** Where the editor cursor is: an offset into the source that was run. */
+export interface SiteCursor {
+  source: string;
+  offset: number;
+}
+
+/**
+ * The expression boxes the cursor is inside: those whose text stands exactly once in the site's source (so
+ * that it can be told apart) around the cursor, the shortest text first.
+ */
+function underCursor(execs: SiteExec[], log: EventLog, siteId: number, at: SiteCursor): SiteExec[] {
+  const site = log.sites[siteId];
+  const range = site ? siteRange(at.source, site) : null;
+  if (!range) return [];
+  const code = at.source.slice(range.from, range.to);
+  const offset = at.offset - range.from;
+  const inside = execs.filter(({ text }) => {
+    if (!text) return false;
+    const from = code.indexOf(text);
+    if (from < 0 || code.indexOf(text, from + 1) >= 0) return false;
+    return offset >= from && offset <= from + text.length;
+  });
+  const best = Math.min(...inside.map((x) => x.text!.length));
+  return inside.filter((x) => x.text!.length === best);
+}
+
+/**
+ * The box drawn for a call site (the editor cursor's site), or null. A call box wins over the expression
+ * boxes of its arguments, which share its site, unless `cursor` is inside such an expression. With `step`, the
+ * box of the site's execution at that step (else the latest before it, else none); while an argument of the
+ * call is being worked out, the call it is for.
+ */
+export function nodeForSite(
+  model: GraphModel,
+  log: EventLog,
+  siteId: number,
+  { cursor, step }: { cursor?: SiteCursor; step?: number } = {},
+): string | null {
+  const all = siteExecs(model, log).get(siteId) ?? [];
+  const exprs = all.filter((x) => x.expr);
+  const calls = all.filter((x) => !x.expr);
+  let pool = calls.length ? calls : exprs;
+  if (cursor && exprs.length) {
+    const inside = underCursor(exprs, log, siteId, cursor);
+    if (inside.length) pool = inside;
+  }
+  if (step === undefined) return pool[0]?.id ?? null;
+  const now = step >= 1 ? model.steps[Math.min(step, model.steps.length) - 1] : undefined;
+  if (now === undefined) return null;
+  const pick = (from: SiteExec[], better: (a: number, b: number) => boolean): string | null =>
+    from.reduce<SiteExec | null>((a, x) => (a === null || better(x.i, a.i) ? x : a), null)?.id ??
+    null;
+  if (pool === calls && exprs.some((x) => x.i === now)) {
+    const next = pick(
+      calls.filter((x) => x.i > now),
+      (a, b) => a < b,
+    );
+    if (next !== null) return next;
+  }
+  return pick(
+    pool.filter((x) => x.i <= now),
+    (a, b) => a > b,
+  );
 }
 
 /**

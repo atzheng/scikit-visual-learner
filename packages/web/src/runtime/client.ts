@@ -86,7 +86,8 @@ interface Waiter {
 /** Cache key for a docs target. The program text only matters for student definitions. */
 export function docKey(t: DocTarget): string {
   const student = t.module === '__main__' || t.module === '<student>';
-  return `${t.module ?? ''}\0${t.name}${t.attr ? '\0attr' : ''}${student ? `\0${t.source ?? ''}` : ''}`;
+  const own = student ? `\0${t.line ?? ''}\0${t.source ?? ''}` : '';
+  return `${t.module ?? ''}\0${t.name}${t.attr ? '\0attr' : ''}${own}`;
 }
 
 const defaultSchedule = (cb: () => void): (() => void) => {
@@ -176,9 +177,13 @@ export class RuntimeClient {
       this.worker.postMessage({ type: 'docs', reqId, target });
     });
     this.docCache.set(key, p);
-    p.catch(() => {
+    const forget = () => {
       if (this.docCache.get(key) === p) this.docCache.delete(key);
-    });
+    };
+    // "no documentation" can change: the lookup imports nothing, so a later run may load the module
+    p.then((d) => {
+      if (d.source === 'none') forget();
+    }, forget);
     return p;
   }
 

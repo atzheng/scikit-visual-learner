@@ -4,8 +4,19 @@
 from __future__ import annotations
 
 import json
+import sys
+import types
+import warnings
 
+# a lookup imports nothing, so the libraries these tests document are loaded here
+import matplotlib.axes  # noqa: F401
+import matplotlib.pyplot  # noqa: F401
+import numpy
 import pytest
+import scipy.stats  # noqa: F401
+import sklearn.linear_model  # noqa: F401
+import sklearn.model_selection  # noqa: F401
+import sklearn.preprocessing  # noqa: F401
 
 from machines.docs import doc_url, docs, library_versions, parse_numpydoc
 
@@ -179,15 +190,9 @@ def test_doc_url_none_cases() -> None:
 
 
 def test_pinned_versions_match_the_url_tests() -> None:
-    import matplotlib
-    import pandas
-    import scipy
-    import sklearn
-
     v = library_versions()
     assert v["sklearn"] == V["sklearn"] and v["pandas"] == V["pandas"]
     assert v["scipy"] == V["scipy"] and v["matplotlib"] == matplotlib.__version__ == V["matplotlib"]
-    assert pandas and scipy and sklearn
 
 
 def test_linear_regression_class() -> None:
@@ -485,3 +490,170 @@ def test_student_class_attributes() -> None:
     assert docs("__main__", "Bare.weights_", STUDENT_ATTRS, True)["source"] == "none"
     assert docs("__main__", "Model.nope_", STUDENT_ATTRS, True)["source"] == "none"
     assert docs("__main__", "Ghost.x", STUDENT_ATTRS, True)["source"] == "none"
+
+
+# -- functions, constructors and modules (svl-2k0) -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "qualname", "kind"),
+    [
+        (
+            "sklearn.model_selection.train_test_split",
+            "sklearn.model_selection.train_test_split",
+            "function",
+        ),
+        ("pandas.read_csv", "pandas.read_csv", "function"),
+        ("numpy.zeros", "numpy.zeros", "function"),
+        ("numpy.sqrt", "numpy.sqrt", "function"),
+        ("pandas.DataFrame", "pandas.DataFrame", "class"),
+        ("sklearn.preprocessing.StandardScaler", "sklearn.preprocessing.StandardScaler", "class"),
+        ("pandas", "pandas", "module"),
+        ("numpy", "numpy", "module"),
+        ("sklearn", "sklearn", "module"),
+        ("sklearn.linear_model", "sklearn.linear_model", "module"),
+    ],
+)
+def test_imported_names_and_modules(name: str, qualname: str, kind: str) -> None:
+    d = docs(None, name)
+    assert (d["qualname"], d["kind"]) == (qualname, kind)
+    assert d["summary"] and not d["summary"].startswith(("=", "-"))
+    assert not d["summary"].endswith("=")
+    json.dumps(d)
+
+
+def test_c_function_and_classmethod() -> None:
+    assert section(docs("numpy", "zeros"), "Parameters")
+    d = docs("pandas", "DataFrame.from_dict")
+    assert d["qualname"] == "pandas.DataFrame.from_dict"
+    assert d["signature"].startswith("from_dict(data")
+
+
+def test_constructor_documents_the_init_parameters() -> None:
+    d = docs("sklearn.preprocessing._data", "StandardScaler")
+    assert d["kind"] == "class"
+    assert "with_mean" in entry_names(d, "Parameters")
+    assert d["signature"].startswith("StandardScaler(*, copy=True")
+
+
+def test_builtins_and_lambdas() -> None:
+    assert docs("builtins", "len")["summary"]
+    assert docs("__main__", "<lambda>", "f = lambda x: x\n")["source"] == "none"
+
+
+def test_a_module_lists_its_public_members() -> None:
+    d = docs(None, "sklearn.linear_model")
+    assert "`LinearRegression`" in section(d, "Public members")["text"]
+    assert d["url"] and d["url"].endswith("/api/sklearn.linear_model.html")
+
+
+@pytest.mark.parametrize("name", ["numpy.pi", "numpy.inf", "numpy.r_", "numpy.newaxis"])
+def test_a_value_does_not_show_its_types_docstring(name: str) -> None:
+    assert docs(None, name)["source"] == "none"
+
+
+def test_nothing_is_imported_printed_or_warned(capsys: pytest.CaptureFixture[str]) -> None:
+    targets = [
+        (None, "colorsys"),
+        (None, "colorsys.rgb_to_hsv"),
+        ("colorsys", "rgb_to_hsv"),
+        (None, "sklearn.cross_decomposition"),
+        ("sklearn.cross_decomposition", "PLSRegression"),
+        (None, "scipy.io.wavfile.read"),
+        (None, "pandas"),
+        (None, "numpy"),
+        (None, "sklearn"),
+        (None, "numpy.core"),
+        (None, "sklearn.datasets_that_do_not_exist"),
+    ]
+    for name in ("colorsys", "sklearn.cross_decomposition"):
+        sys.modules.pop(name, None)
+    before = set(sys.modules)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        results = [docs(m, n) for m, n in targets]
+    assert set(sys.modules) - before == set()
+    assert not seen
+    assert capsys.readouterr().out == ""
+    assert [r["source"] for r in results[:3]] == ["none", "none", "none"]
+
+
+def test_no_module_getattr_property_or_annotation_runs() -> None:
+    ran: list[str] = []
+    mod = types.ModuleType("svl_probe")
+
+    def getattr_(name: str) -> object:
+        ran.append(name)
+        raise AttributeError(name)
+
+    class Sneaky:
+        @property
+        def __doc__(self) -> str:  # type: ignore[override]
+            ran.append("__doc__")
+            return "x"
+
+        def __call__(self) -> None:
+            ran.append("__call__")
+
+    exec(
+        "def f(x: ran.append('annotation') = 1) -> None:\n    'Doc of f.'",
+        {"ran": ran, "__name__": "svl_probe"},
+        mod.__dict__,
+    )
+    mod.__dict__["__getattr__"] = getattr_
+    mod.__dict__["thing"] = Sneaky()
+    sys.modules["svl_probe"] = mod
+    try:
+        assert docs(None, "svl_probe.missing")["source"] == "none"
+        assert docs("svl_probe", "missing")["source"] == "none"
+        assert docs(None, "svl_probe.thing")["source"] == "none"
+        assert docs(None, "svl_probe.thing.attr")["source"] == "none"
+        assert docs(None, "svl_probe.f")["summary"] == "Doc of f."
+        assert docs(None, "svl_probe")["kind"] == "module"
+    finally:
+        del sys.modules["svl_probe"]
+    assert ran == []
+
+
+def test_a_student_object_in_a_library_namespace_is_not_library_documentation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def mine() -> None:
+        """Mine."""
+
+    mine.__module__ = "__main__"
+    monkeypatch.setattr(numpy, "zeros", mine)
+    assert docs(None, "numpy.zeros")["source"] == "none"
+
+
+SHADOWED = """
+def f(a):
+    '''First.'''
+
+f(1)
+
+if True:
+    @staticmethod
+    def f(b):
+        '''Second.'''
+
+class C:
+    def m(self):
+        '''A method.'''
+
+def g():
+    '''Only g.'''
+
+g = 3
+"""
+
+
+def test_a_name_defined_twice_needs_the_line() -> None:
+    assert docs("__main__", "f", SHADOWED)["source"] == "none"
+    assert docs("__main__", "f", SHADOWED, line=2)["summary"] == "First."
+    for line in (8, 9):  # the decorator's line or the def's
+        assert docs("__main__", "f", SHADOWED, line=line)["summary"] == "Second."
+    assert docs("__main__", "f", SHADOWED, line=5)["source"] == "none"
+    assert docs("__main__", "C.m", SHADOWED, line=12)["summary"] == "A method."
+    # the name was rebound, the definition asked about is still the one shown
+    assert docs("__main__", "g", SHADOWED, line=16)["summary"] == "Only g."

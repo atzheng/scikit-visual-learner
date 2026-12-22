@@ -67,8 +67,17 @@ describe('siteAt', () => {
   });
   it('returns null outside every site or for non-call sites', () => {
     expect(siteAt([inner], 2, src)).toBeNull();
-    expect(siteAt([{ ...outer, kind: 'bind' }], 5, src)).toBeNull();
+    expect(siteAt([{ ...outer, kind: 'import' }], 5, src)).toBeNull();
     expect(siteAt([{ ...outer, kind: undefined } as unknown as SpanSite], 5, src)).toBeNull();
+  });
+});
+
+describe('siteAt without a call', () => {
+  const src = 'y = df["price"]\n';
+  it('falls back to the statement, which a call site there still wins over', () => {
+    const bind: SpanSite = { ...site(1, 0, 1, 15, 0), kind: 'bind' };
+    expect(siteAt([bind], 6, src)?.id).toBe(0);
+    expect(siteAt([bind, site(1, 4, 1, 15, 1)], 6, src)?.id).toBe(1);
   });
 });
 

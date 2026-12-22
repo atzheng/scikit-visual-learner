@@ -237,7 +237,7 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'object',
     covers: ['instance'],
-    label: 'Object: something your code made and kept, with its name and what it is',
+    label: 'Object: a thing your code made and kept',
     level: 'basic',
     cls: 'md-node md-instance',
     draw: fromFull('instance').draw,
@@ -245,15 +245,39 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'call',
     covers: ['call'],
-    label: 'Call: a function or method the line runs. A method may sit inside its object',
+    label: 'Call: a function or method the line runs',
     level: 'basic',
     cls: 'md-node md-call',
     draw: (mk) => [box(mk)],
   },
   {
+    id: 'import',
+    covers: ['import', 'def'],
+    label: 'Under Objects: a module or function, not a call',
+    level: 'basic',
+    cls: 'md-node md-import',
+    draw: (mk) => [box(mk, { rx: 8 })],
+  },
+  {
+    id: 'expr',
+    covers: ['expr'],
+    label: 'Italic: a value worked out, like df["a"]',
+    level: 'basic',
+    cls: 'md-node md-expr',
+    draw: fromFull('expr').draw,
+  },
+  {
+    id: 'changed-attr',
+    covers: ['changed'],
+    label: '● bold: an attribute this call changed',
+    level: 'basic',
+    cls: 'md-attr md-changed',
+    draw: fromFull('changed-attr').draw,
+  },
+  {
     id: 'current',
     covers: ['current'],
-    label: 'Thick outline: the call running at this step',
+    label: 'Thick outline: the call running now',
     level: 'basic',
     cls: 'md-node md-call md-current',
     draw: (mk) => [box(mk)],
@@ -261,19 +285,18 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'cursor',
     covers: ['cursor'],
-    label: 'Dotted ring: the call under your cursor in the code',
+    label: 'Dotted ring: the call under your cursor',
     level: 'basic',
-    cls: 'md-node md-call md-hover',
-    // the ring is a direct child of the node, as on a card
+    cls: 'md-node md-call',
     draw: (mk) => [
       box(mk, { x: 6, y: 6, width: 32, height: 12 }),
-      mk('rect', { x: 2, y: 2, width: 40, height: 20, rx: 7 }, 'md-focus-ring'),
+      mk('rect', { x: 2, y: 2, width: 40, height: 20, rx: 7 }, 'md-cursor-ring'),
     ],
   },
   {
     id: 'in-use',
     covers: ['placeholder'],
-    label: 'Dashed empty outline under Objects: the current line is using that object',
+    label: 'Dashed empty outline: object used by this line',
     level: 'basic',
     cls: 'md-node',
     draw: (mk) => [
@@ -283,7 +306,7 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'temporary',
     covers: ['chip'],
-    label: 'temporary: a value used right away that was never given a name',
+    label: 'temporary: a value that was never named',
     level: 'basic',
     cls: 'md-chip',
     draw: (mk) => [mk('rect', { x: 3, y: 4, width: 38, height: 16, rx: 8 }, 'md-chip-bg')],
@@ -291,18 +314,18 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'argument',
     covers: ['value'],
-    label: 'in, out: a plain value (a number, some text) given to a call or returned by it',
+    label: 'in, out: a plain value given or returned',
     level: 'basic',
     cls: 'md-node',
     draw: (mk) => [
-      mk('rect', { x: 3, y: 4, width: 38, height: 16, rx: 3 }, 'md-legend-value'),
-      mk('text', { x: 9, y: 16 }, '', 'in 3'),
+      mk('rect', { x: 1, y: 3, width: 42, height: 18, rx: 6 }, 'md-legend-value'),
+      mk('text', { x: 3, y: 16 }, '', 'in k=3'),
     ],
   },
   {
     id: 'wire',
     covers: ['edge'],
-    label: 'Arrow: a value going into a call or coming out of it',
+    label: 'Arrow: a value going into or out of a call',
     level: 'basic',
     cls: 'md-edge',
     draw: (mk) => [wire(mk, false)],
@@ -310,12 +333,12 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'owner',
     covers: ['owner-line'],
-    label: 'Dotted line marked owner: the object whose method is called',
+    label: 'owner line: whose method is being called',
     level: 'basic',
     cls: 'md-edge',
     draw: (mk) => [mk('path', { d: 'M3 12H40', 'stroke-dasharray': '2 4' }, 'md-wire')],
   },
-  { ...fromFull('error'), level: 'basic' },
+  { ...fromFull('error'), label: '⚠ Red outline: an error', level: 'basic' },
 ];
 
 /** A collapsible legend. Place it anywhere; it needs `theme.css`. */

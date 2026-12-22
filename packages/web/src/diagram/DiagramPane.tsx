@@ -63,6 +63,8 @@ interface Input extends Shown {
 export interface DiagramPaneProps {
   /** Site id under the editor cursor: its box gets the hover style (null clears). */
   cursorSite?: number | null;
+  /** The cursor's offset into the source, to tell a call from an expression of its arguments. */
+  cursorOffset?: number;
   /** Hooks for the inspect UI (svl-bwv.5); the pane itself does nothing with them. */
   onHoverEdge?(id: string | null, at: DOMPoint): void;
   onClickEdge?(id: string): void;

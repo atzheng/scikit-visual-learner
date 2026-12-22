@@ -35,6 +35,7 @@ const ANIMATION_SETTLE_MS = 400;
  */
 export function TwoPaneView({
   cursorSite = null,
+  cursorOffset,
   onHoverEdge,
   onClickEdge,
   children,
@@ -254,26 +255,38 @@ export function TwoPaneView({
   // ---- editor cursor -> the box of the call under it (no scrolling, no focus: the student is typing)
   useEffect(() => {
     if (!mounted) return;
+    const source = useStore.getState().runSource;
+    const cursor =
+      source !== null && cursorOffset !== undefined ? { source, offset: cursorOffset } : undefined;
     ctlRef.current?.hover(
-      cursorSite === null ? null : nodeForSite(mounted.model, mounted.log, cursorSite),
+      cursorSite === null
+        ? null
+        : nodeForSite(mounted.model, mounted.log, cursorSite, {
+            step: clampStep(step, mounted.model.steps.length),
+            ...(cursor ? { cursor } : {}),
+          }),
     );
-  }, [cursorSite, mounted]);
+  }, [cursorSite, cursorOffset, step, mounted]);
 
-  // ---- the legend: Escape closes it and focus returns to its button
+  // ---- the legend. Escape closes it and focus returns to its button. It is last in line for Escape: while a
+  // run is going Escape stops the run (App); with focus nowhere, a pinned preview or the attribute panel
+  // closes first. With focus in the legend or on its button, it closes only the legend.
   const [legendOpen, setLegendOpen] = useLegendOpen();
   const legendButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!legendOpen) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
-      // only from the legend, its button or nowhere in particular (Safari does not focus a clicked button):
-      // Escape in the editor, a card or a panel keeps its own meaning
-      const ours =
-        t === document.body ||
+      const { running: busy, selection } = useStore.getState();
+      if (e.key !== 'Escape' || busy) return;
+      const focused =
         t === legendButton.current ||
         (t instanceof Element && t.closest('.diagram-legend') !== null);
-      if (e.key !== 'Escape' || !ours) return;
-      e.stopPropagation(); // not also "stop the run"
+      // Safari does not focus a clicked button: `body` counts when nothing else wants the key
+      const free =
+        t === document.body && !selection.edge && !document.querySelector('.inspect-panel');
+      if (!focused && !free) return;
+      e.stopPropagation();
       setLegendOpen(false);
       legendButton.current?.focus();
     };

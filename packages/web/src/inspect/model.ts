@@ -104,6 +104,25 @@ export interface InspectTarget {
   after: Record<string, Token>;
 }
 
+/** A panel the student closed: what it showed, and the selection at that moment. */
+export interface Dismissal {
+  key: string | null;
+  selection: { node?: string };
+}
+
+/**
+ * Whether the panel for `key` stays closed. It does not come back by itself (a re-render, stepping away and
+ * back), but an explicit open (I, a click, Enter on a box) makes a new selection with a node, which shows it.
+ */
+export function isDismissed(
+  dismissed: Dismissal | null,
+  key: string | null,
+  selection: { node?: string },
+): boolean {
+  if (!dismissed || dismissed.key !== key) return false;
+  return !selection.node || selection === dismissed.selection;
+}
+
 /**
  * Which instance the side panel shows, if any: the selected instance box, or the instance a method call
  * at the current step belongs to. At a call step the attributes are those around the call; otherwise

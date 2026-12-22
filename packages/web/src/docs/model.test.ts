@@ -17,6 +17,31 @@ describe('docs model', () => {
       name: 'read_csv',
     });
   });
+  test('a site gives the imported path, or the line of a definition', () => {
+    const imports = [
+      { name: 'pd', module: 'pandas', attr: null, sole: true },
+      { name: 'split', module: 'sklearn.model_selection', attr: 'train_test_split', sole: true },
+    ];
+    const log = {
+      sites: [
+        { id: 0, kind: 'import', line: 1, imports },
+        { id: 1, kind: 'def', line: 3 },
+      ],
+    } as unknown as EventLog;
+    expect(docRequest({ module: null, name: 'pd', site: 0 }, 'x', log)).toEqual({
+      module: null,
+      name: 'pandas',
+    });
+    expect(docRequest({ module: null, name: 'split', site: 0 }, 'x', log).name).toBe(
+      'sklearn.model_selection.train_test_split',
+    );
+    expect(docRequest({ module: '__main__', name: 'f', site: 1 }, 'src', log)).toEqual({
+      module: '__main__',
+      name: 'f',
+      source: 'src',
+      line: 3,
+    });
+  });
   test('an attribute target keeps its flag', () => {
     expect(
       docRequest({ module: 'sklearn.linear_model', name: 'Ridge.alpha', attr: true }, 'x'),

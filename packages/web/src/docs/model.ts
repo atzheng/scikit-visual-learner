@@ -3,15 +3,25 @@ import { summaryLabel } from '@machines/render';
 
 /**
  * The request for a box's docs. Student definitions (module `__main__`) are read from the program text
- * of the run, which the log's sites refer to.
+ * of the run, which the log's sites refer to. `site` is the statement that bound the target: an import
+ * gives the dotted path that was imported (never the variable's current value), a `def` / `class` its line.
  */
 export function docRequest(
-  t: { module: string | null; name: string; attr?: boolean },
+  t: { module: string | null; name: string; attr?: boolean; site?: number },
   runSource: string | null,
+  log: EventLog | null = null,
 ): DocTarget {
   const out: DocTarget = { module: t.module, name: t.name };
+  const site = t.site === undefined ? undefined : log?.sites[t.site];
+  if (site?.kind === 'import') {
+    const b = site.imports?.find((x) => x.name === t.name);
+    if (b) out.name = b.attr === null ? b.module : `${b.module}.${b.attr}`;
+  }
   if (t.attr) out.attr = true;
-  if (t.module === '__main__' && runSource !== null) out.source = runSource;
+  if (t.module === '__main__') {
+    if (runSource !== null) out.source = runSource;
+    if (site?.kind === 'def') out.line = site.line;
+  }
   return out;
 }
 
