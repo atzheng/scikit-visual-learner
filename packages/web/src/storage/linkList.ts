@@ -24,8 +24,8 @@ export interface Work {
   n: number;
 }
 
-/** The document in an editor. `last`: the text it last saved or took from the list. */
-export interface Doc {
+/** What a save needs of a link document. `last`: the text it last saved or took from the list. */
+export interface Entry {
   id: string;
   last: string | null;
 }
@@ -35,10 +35,10 @@ export const newestFirst = (list: readonly Work[]): Work[] => [...list].sort((a,
 /** Adds or updates the entry of `doc`. Returns the list and the document as it now is. */
 export function saveWork(
   list: readonly Work[],
-  doc: Doc,
+  doc: Entry,
   work: { source: string; files: string[] },
   newId: () => string,
-): { list: Work[]; doc: Doc } {
+): { list: Work[]; doc: Entry } {
   const n = Math.max(0, ...list.map((w) => w.n)) + 1;
   let { id } = doc;
   const own = list.find((w) => w.id === id);

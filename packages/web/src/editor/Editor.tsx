@@ -1,11 +1,4 @@
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentLess,
-  indentMore,
-  isolateHistory,
-} from '@codemirror/commands';
+import { defaultKeymap, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import {
   HighlightStyle,
@@ -37,6 +30,7 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { chipTarget, railCell, type RailCell } from '../timeline/rail';
 import { clampStep, stepForKey } from '../timeline/steps';
+import { documentHistory, followStore, writeBack } from './docSync';
 import { siteAt, siteRange, sitesValid, type SpanSite } from './spans';
 
 /** What the timeline rail shows: per 1-based line the steps run there, and the current step. */
@@ -331,8 +325,6 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const readOnlyRef = useRef(new Compartment());
-  const source = useStore((s) => s.source);
-  const setSource = useStore((s) => s.setSource);
   const running = useStore((s) => s.running);
 
   // Latest props for callbacks created once.
@@ -388,7 +380,7 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
       railGutter,
       highlightActiveLineGutter(),
       highlightActiveLine(),
-      history(),
+      documentHistory(),
       drawSelection(),
       indentOnInput(),
       bracketMatching(),
@@ -418,12 +410,11 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
         spellcheck: 'false',
       }),
       EditorView.updateListener.of((u) => {
+        writeBack(u.transactions, u.state);
         if (u.docChanged) {
           const el = u.view.dom.querySelector('.cm-rail-gutter');
           el?.removeAttribute('tabindex');
           el?.removeAttribute('role');
-          const text = u.state.doc.toString();
-          if (text !== useStore.getState().source) setSource(text);
         }
         if (u.selectionSet || u.docChanged) reportCursor(u.view);
       }),
@@ -434,6 +425,8 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
       state: EditorState.create({ doc: useStore.getState().source, extensions }),
     });
     viewRef.current = view;
+    // Source or document replaced from outside (share link, opened file, restore, back).
+    const unfollow = followStore(view);
     reportRef.current = () => reportCursor(view);
 
     const controller: EditorController = {
@@ -532,6 +525,7 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
     }
 
     return () => {
+      unfollow();
       clearTimeout(timer);
       pane?.removeEventListener('focus', onPaneFocus);
       railEl?.removeEventListener('keydown', onRailKey);
@@ -543,19 +537,6 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
     };
     // The view is created once; props flow through `latest`.
   }, []);
-
-  // Source replaced from outside (upload, share link, starter): sync into the document.
-  useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    const doc = view.state.doc.toString();
-    if (doc === source) return;
-    // Its own undo step, so one undo brings the previous code back and does not eat typing.
-    view.dispatch({
-      changes: { from: 0, to: doc.length, insert: source },
-      annotations: isolateHistory.of('full'),
-    });
-  }, [source]);
 
   // Read-only while running: the run is of the source at Run time.
   useEffect(() => {

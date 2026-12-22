@@ -3,6 +3,7 @@ import { DATASETS } from '../course';
 import { installFileDrop } from './fileDrop';
 import './files.css';
 import { useFiles } from './filesStore';
+import { useStore } from '../store';
 import { dismissOpened, openFiles, useOpened } from './openFiles';
 
 /** Toolbar button that opens the file picker: code goes to the editor, CSVs to the data files. */
@@ -44,10 +45,11 @@ export function useDropUpload(): void {
 /** Says which file replaced the code, how to get the old code back and how to find it after a reload. */
 export function OpenedNotice() {
   const { name, overLink } = useOpened();
+  const doc = useStore((s) => s.doc);
   const text = [
     name && `Opened ${name}. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.`,
-    overLink &&
-      `This page came from a link, so ${overLink} is kept apart from your own code. After a reload, choose it in the Menu under “Restore changed link code”.`,
+    overLink?.doc === doc &&
+      `This page came from a link, so ${overLink.name} is kept apart from your own code. After a reload, choose it in the Menu under “Restore changed link code”.`,
   ]
     .filter(Boolean)
     .join(' ');
