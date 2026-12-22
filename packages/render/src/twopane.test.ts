@@ -9,6 +9,7 @@ import {
   ARG_MAX_CHARS,
   argRows,
   capAttrRows,
+  oneLine,
   cardKey,
   currentFocus,
   diffWires,
@@ -192,12 +193,91 @@ describe('argument and value cards are readable on every fixture step', () => {
       'in  filepath_or_buffer =',
       '  "listings.csv"',
     ]);
-    expect(argRows(literal('{"alpha": [0.1, 1.0, 10.0]}'))[1]).toBe('  {"alpha": [….0, 10.0]}');
+    expect(argRows(literal('{"alpha": [0.1, 1.0, 10.0]}'))[1]).toBe('  {"alpha": […, 10.0]}');
     expect(argRows(literal('0.123456789012345678901234567'))[1]).toBe('  0.1234567890123456789…');
     expect(argRows({ ...literal(''), text: null, type: 'list' })).toEqual([
       'in  shape',
       '  not recorded : list',
     ]);
+  });
+
+  const rowsOf = (text: string): string[] => argRows(literal(text));
+  const valueOf = (text: string): string => rowsOf(text).at(-1)!.trim().replace(/^.*= /, '');
+
+  test('a multi-line literal is one line per row; newlines inside strings are escaped, spaces kept', () => {
+    expect(oneLine('[\n    1,  # one\n    2,\n]')).toBe('[1, 2,]');
+    expect(oneLine('{"a":\n     1}')).toBe('{"a": 1}');
+    expect(oneLine('"""two  spaces\n\tand a tab"""')).toBe('"""two  spaces\\n\\tand a tab"""');
+    expect(oneLine('("a \\\nb", r"c\\\nd", "# no", \'x\\\'\')')).toBe(
+      '("a b", r"c\\\\nd", "# no", \'x\\\'\')',
+    );
+    for (const text of ['[\n    100,\n    200,\n    300,\n    400,\n]', '"""a\nb\r\nc"""']) {
+      for (const r of rowsOf(text)) expect(r).not.toMatch(/[\n\r\t]/);
+      expect(valueLine(literal(text))).not.toMatch(/[\n\r\t]/);
+    }
+    expect(valueLine(literal('"a  b"'))).toBe('in   shape = "a  b"');
+  });
+
+  test('a cut number still says its size', () => {
+    expect(valueOf('1.2345678901234567890123e-05')).toBe('1.234567890123456…e-05');
+    expect(valueOf('-9.87654321098765432109876e+100')).toBe('-9.8765432109876…e+100');
+    expect(valueOf('123456789012345678901234567')).toBe('1234567890…(27 digits)');
+    expect(valueOf('-123456789012345678901234567')).toBe('-123456789…(27 digits)');
+    expect(valueOf('123456789012345678901234567…')).toBe('123456789…(27+ digits)');
+    expect(valueOf('1234567.89012345678901234567')).toBe('1234567.8901234567890…');
+    for (const list of [
+      '[1.2345678901e-05, 2.5e-05, 100000000, 3.5e-07]',
+      '[100000000, 200000000, 300000000, 400000000]',
+      '[123456789012345678901234567890]',
+      '[-1.234567890123456789012345e-05]',
+    ]) {
+      const shown = valueOf(list);
+      // every number left is whole, or says what was cut
+      for (const n of shown.match(/-?\d[\d.]*(e[+-]\d+)?/g) ?? [])
+        if (!shown.includes(`${n}…`) && !shown.includes('digits')) expect(list).toContain(n);
+      expect(shown).toMatch(/\d/);
+      expect(shown.length).toBeLessThanOrEqual(ARG_MAX_CHARS - 2);
+    }
+    expect(valueOf('[-1.234567890123456789012345e-05]')).toContain('e-05');
+  });
+
+  test('a long name keeps the exponent and the digit count of a value card', () => {
+    const card = (text: string) => ({
+      id: 'val:x:0',
+      name: 'x',
+      names: [{ name: 'a_rather_long_variable_name_here', from: 0, until: null }],
+      token: 's1',
+      type: 'float',
+      text,
+      at: 0,
+      until: null,
+      order: 0,
+    });
+    expect(valueCardShown(card('1.2345678901234567e-05'))).toBe('a_rath…e_here = 1.234…e-05');
+    expect(valueCardShown(card('123456789012345678901234567'))).toBe(
+      'a_rath…e_here = 1…(27 digits)',
+    );
+  });
+
+  test('cuts fall between code points', () => {
+    const lone = /\p{Surrogate}/u;
+    for (let n = 20; n < 32; n++) {
+      for (const r of rowsOf(`"${'\u{1F600}'.repeat(n)}"`)) expect(r).not.toMatch(lone);
+      for (const r of rowsOf(`"a${'\u{1F600}'.repeat(n)}"`)) expect(r).not.toMatch(lone);
+    }
+  });
+
+  test('the title and the label of an argument card are the same text', async () => {
+    const { model } = await open('golden_linreg');
+    let seen = 0;
+    for (let s = 1; s <= model.steps.length; s++) {
+      tp!.setStep(s);
+      for (const c of host.querySelectorAll<HTMLElement>('.md-stage-value')) {
+        expect(c.getAttribute('aria-label')).toBe(c.title);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   test('a long name leaves room for the value on a value card', () => {
