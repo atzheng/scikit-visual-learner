@@ -465,6 +465,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -556,6 +557,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -647,6 +649,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -734,6 +737,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -813,6 +817,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -904,6 +909,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",

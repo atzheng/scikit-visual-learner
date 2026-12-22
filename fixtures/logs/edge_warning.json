@@ -724,6 +724,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -815,6 +816,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -889,6 +891,7 @@
     },
     "v10.0": {
       "dtype": "int32",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -915,6 +918,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -971,6 +975,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1008,6 +1013,7 @@
     },
     "v4.0": {
       "dtype": "bool",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1107,6 +1113,7 @@
           "name": "sparsify"
         }
       ],
+      "module": "sklearn.linear_model._logistic",
       "type": "LogisticRegression"
     },
     "v5.1": {
@@ -1133,10 +1140,12 @@
         "warm_start": "s29"
       },
       "machine": true,
+      "module": "sklearn.linear_model._logistic",
       "type": "LogisticRegression"
     },
     "v6.0": {
       "dtype": "bool",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1153,6 +1162,7 @@
     },
     "v7.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1172,6 +1182,7 @@
     },
     "v8.0": {
       "dtype": "object",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1190,6 +1201,7 @@
     },
     "v9.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [

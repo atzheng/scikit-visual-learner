@@ -204,6 +204,51 @@ def _class_methods(cls: type) -> list[dict[str, str]]:
     return [{"name": n, "doc": found[n]} for n in sorted(found)[:_MAX_METHODS]]
 
 
+def _class_namespace(cls: type) -> Any:
+    """A class's own ``__dict__``, past anything its metaclass defines."""
+    return type.__dict__["__dict__"].__get__(cls)
+
+
+def declared_module(cls: type) -> str | None:
+    """What ``cls.__module__`` says, read without running student code: ``type``'s own descriptor
+    (never a metaclass property), and only an exact ``str``. Use this, not ``cls.__module__``."""
+    try:
+        module = type.__dict__["__module__"].__get__(cls)
+    except Exception:
+        return None
+    return module if type(module) is str else None
+
+
+def class_module(cls: type) -> str | None:
+    """The module of a class (``ValueSummary.module``), or None when it cannot be told safely.
+
+    Runs no student code: ``__module__`` (``declared_module``) and ``__qualname__`` are read with
+    ``type``'s own descriptors, only an exact ``str`` counts, and a module's names are read from
+    its ``__dict__`` (never its ``__getattr__``). ``__module__`` is writable, so a module other
+    than ``__main__`` is reported only if it is loaded and really holds this very class under its
+    qualified name.
+    """
+    module = declared_module(cls)
+    if module is None:
+        return None
+    try:
+        if module == "__main__":
+            return module  # student code; also the classes made inside student functions
+        qualname = type.__dict__["__qualname__"].__get__(cls)
+        mod = sys.modules.get(module)
+        if type(qualname) is not str or not issubclass(type(mod), types.ModuleType):
+            return None
+        first, *rest = qualname.split(".")
+        found = types.ModuleType.__dict__["__dict__"].__get__(mod).get(first)
+        for part in rest:
+            if not issubclass(type(found), type):
+                return None
+            found = _class_namespace(found).get(part)
+        return module if found is cls else None
+    except Exception:
+        return None
+
+
 class ValueTable:
     def __init__(
         self,
@@ -282,14 +327,14 @@ class ValueTable:
         if self.classify(obj) != "reference":
             return False
         t = type(obj)
-        if t.__module__ == "__main__":
+        if declared_module(t) == "__main__":
             return True
         base = _mod("sklearn.base")
         if base is not None and isinstance(obj, base.BaseEstimator):
             return True
         if self.machine_classes:
             for c in t.__mro__:
-                if f"{c.__module__}.{c.__qualname__}" in self.machine_classes:
+                if f"{declared_module(c)}.{c.__qualname__}" in self.machine_classes:
                     return True
         return False
 
@@ -443,7 +488,7 @@ class ValueTable:
         attrs = getattr(obj, "__dict__", None)
         # pandas objects (GroupBy, Rolling, Resampler, Index, ...) memoise lazily in `_cache`,
         # which appears on first use. It is not state the student changed: skip it.
-        skip_cache = t.__module__.split(".")[0] == "pandas"
+        skip_cache = (declared_module(t) or "").split(".")[0] == "pandas"
         if isinstance(attrs, dict):
             for k in tuple(attrs):
                 if skip_cache and k == "_cache":
@@ -512,6 +557,10 @@ class ValueTable:
         # Minimal entry first: a BaseException from a student __repr__ (stop) must still leave
         # every issued token with a values entry.
         summary: dict[str, Any] = {"type": type(obj).__name__}
+        if kind == "reference":
+            module = class_module(type(obj))
+            if module is not None:
+                summary["module"] = module
         self._put(token, summary)
         try:
             summary.update(self._summary(obj, kind))

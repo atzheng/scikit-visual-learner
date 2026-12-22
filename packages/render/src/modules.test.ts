@@ -64,6 +64,25 @@ describe('classPackage (svl-17h)', () => {
     ).toBe('__main__');
     expect(machine(inst('Mine', 'c'), call('c', 'Mine', '__main__'), inherited)).toBe('__main__');
   });
+  it('takes the recorded class module first (svl-8pm)', () => {
+    const at = (module: string | undefined, i: InstanceNode, ...n: object[]) =>
+      classPackage(
+        model(i, ...n),
+        { values: { 'v0.0': { type: 'x', machine: true, module } } } as never,
+        i,
+      );
+    expect(at('sklearn.pipeline', inst('Pipeline'))).toBe('sklearn');
+    expect(at('sklearn.utils._bunch', inst('Bunch'))).toBe('sklearn');
+    expect(at('matplotlib.axes._axes', inst('Axes'))).toBe('matplotlib');
+    expect(at('__main__', inst('Inner'))).toBe('__main__');
+    // a student's subclass of DataFrame
+    expect(at('__main__', inst('DF'))).toBe('__main__');
+    // no field (older log, or unconfirmed): the old rules
+    expect(at(undefined, inst('Pipeline'))).toBeNull();
+    const two = { ...inst('Thing'), versions: [{ token: 'v0.0' }, { token: 'v0.1' }] };
+    const values = { 'v0.0': { module: '__main__' }, 'v0.1': { module: 'pandas' } };
+    expect(classPackage(model(two as never), { values } as never, two as never)).toBeNull();
+  });
   it('covers calls, imports and definitions', () => {
     const m = model(
       call('c', 'mean', 'numpy'),

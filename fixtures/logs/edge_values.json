@@ -545,6 +545,7 @@
     },
     "v1.0": {
       "dtype": "int64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [

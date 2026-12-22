@@ -416,6 +416,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"
@@ -451,6 +452,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field, fields
 from typing import Any
 
 from .transform import HOOK_NAMES, _reads
-from .values import ValueTable
+from .values import ValueTable, declared_module
 
 __all__ = ["Recorder", "RunConfig", "install_hooks"]
 
@@ -166,6 +166,17 @@ def _label_text(value: Any) -> str:
         if isinstance(v, str):
             return v
     return type(value).__name__
+
+
+def _ufunc_module(fn: Any) -> str | None:
+    """Where a numpy ufunc object is found: scipy's carry no ``__module__`` of their own, and
+    their type says ``numpy``. None when neither namespace holds this very object."""
+    name = fn.__name__
+    for module in ("numpy", "scipy.special"):  # looked up only, never imported
+        mod = sys.modules.get(module)
+        if mod is not None and vars(mod).get(name) is fn:
+            return module
+    return None
 
 
 class _Plan:
@@ -370,14 +381,14 @@ class Recorder:
         if not isinstance(name, str):
             name = type(fn).__qualname__
         if owner_type is not None:
-            student = owner_type.__module__ == "__main__" or _is_student_code(fn)
+            om = declared_module(owner_type) or ""
+            student = om == "__main__" or _is_student_code(fn)
             module = getattr(fn, "__module__", None)
             if not isinstance(module, str):
-                module = owner_type.__module__
+                module = om or None
             name = f"{owner_type.__qualname__}.{getattr(fn, '__name__', name)}"
             if student:
                 return _Plan("method", name, module, True)
-            om = owner_type.__module__ or ""
             if om == "builtins":
                 ok = (
                     cfg.draw_container_methods
@@ -387,10 +398,11 @@ class Recorder:
             else:
                 ok = om.partition(".")[0] in self._draw
             return _Plan("method", name, om if om else module, False) if ok else None
-        module = getattr(fn, "__module__", None)
+        is_class = isinstance(fn, type)
+        module = declared_module(fn) if is_class else getattr(fn, "__module__", None)
         if not isinstance(module, str):
-            module = type(fn).__module__
-        if isinstance(fn, type):
+            module = declared_module(type(fn)) or ""
+        if is_class:
             student = module == "__main__"
             kind = "constructor"
         elif _is_student_code(fn):
@@ -403,6 +415,12 @@ class Recorder:
             ok = cfg.draw_builtins
         else:
             ok = module.partition(".")[0] in self._draw
+        np = sys.modules.get("numpy")
+        if np is not None and t is np.ufunc:
+            # which ufuncs are drawn is as before (scipy's count as numpy's); only the name is exact
+            found = _ufunc_module(fn)
+            ok = ok or (found is not None and found.partition(".")[0] in self._draw)
+            module = found
         return _Plan(kind, name, module, False) if ok else None
 
     def _params(self, plan: _Plan, fn: Any) -> list[tuple[str, Any]] | None:

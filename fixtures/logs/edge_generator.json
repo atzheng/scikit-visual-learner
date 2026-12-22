@@ -514,6 +514,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -591,6 +592,7 @@
       "type": "generator"
     },
     "v2.0": {
+      "module": "builtins",
       "repr": "[200, 200, 100]",
       "type": "list[3]"
     },

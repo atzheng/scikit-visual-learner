@@ -333,6 +333,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -410,6 +411,7 @@
         "df": "v0.0"
       },
       "machine": true,
+      "module": "__main__",
       "type": "Table"
     }
   },

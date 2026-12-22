@@ -19,7 +19,9 @@ const DATA_TYPES: Record<string, string> = {
 
 /**
  * The package of an object's class, or null when the log does not show it: no tag rather than a wrong one.
- * A "machine" (an estimator, or an instance of a student class) may be a student subclass of a library
+ * The class's module as the recorder read it (`ValueSummary.module`, svl-8pm) decides. Without it (older
+ * logs, or a module the recorder could not confirm) only what the boxes show for certain counts:
+ * a "machine" (an estimator, or an instance of a student class) may be a student subclass of a library
  * class, and the module of an inherited method is the library's, so only its constructor, or a method the
  * student wrote, counts for it.
  */
@@ -28,6 +30,11 @@ export function classPackage(
   log: EventLog | undefined,
   inst: InstanceNode,
 ): string | null {
+  const recorded = new Set(inst.versions.map((v) => log?.values[v.token]?.module));
+  if (!recorded.has(undefined) && recorded.size > 0) {
+    // two classes (`__class__` was assigned): no single answer
+    return recorded.size === 1 ? packageOf([...recorded][0]!) : null;
+  }
   // with no log, nothing says the object is not a machine
   const machine = !log || inst.versions.some((v) => log.values[v.token]?.machine);
   const data = DATA_TYPES[inst.className];
@@ -142,8 +149,11 @@ export function tagChip(
   p: { token: string | null; chip?: { type: string } },
   log: EventLog,
 ): void {
-  const pkg = p.chip && DATA_TYPES[p.chip.type];
-  if (!pkg || (p.token !== null && log.values[p.token]?.machine)) return;
+  const data = p.chip && DATA_TYPES[p.chip.type];
+  const value = p.token === null ? undefined : log.values[p.token];
+  // a student's subclass of a data type says so in its recorded module
+  const pkg = data && (value?.module ? packageOf(value.module) : value?.machine ? null : data);
+  if (!pkg) return;
   el.classList.add('md-mod-chip', `md-mod-${moduleKey(pkg)}`);
   el.title = moduleTitle(pkg);
   el.setAttribute('aria-label', `${el.getAttribute('aria-label') ?? ''}, ${moduleTitle(pkg)}`);

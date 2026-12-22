@@ -1335,6 +1335,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1426,6 +1427,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1499,11 +1501,13 @@
       "type": "DF"
     },
     "v10.0": {
+      "module": "builtins",
       "repr": "[array(['Downt... dtype=object)]",
       "type": "list[1]"
     },
     "v11.0": {
       "dtype": "object",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1524,6 +1528,7 @@
       "dtypes": [
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "neighbourhood"
@@ -1562,6 +1567,7 @@
     },
     "v13.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1615,6 +1621,7 @@
       "dtypes": [
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "neighbourhood"
@@ -1653,6 +1660,7 @@
     },
     "v15.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1734,6 +1742,7 @@
           "name": "set_params"
         }
       ],
+      "module": "sklearn.linear_model._base",
       "type": "LinearRegression"
     },
     "v16.1": {
@@ -1750,10 +1759,12 @@
         "tol": "s28"
       },
       "machine": true,
+      "module": "sklearn.linear_model._base",
       "type": "LinearRegression"
     },
     "v17.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1773,6 +1784,7 @@
     },
     "v18.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1792,6 +1804,7 @@
     },
     "v19.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1822,6 +1835,7 @@
         "float64",
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1878,6 +1892,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1926,6 +1941,7 @@
         "float64",
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1993,6 +2009,7 @@
         "float64",
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -2049,6 +2066,7 @@
     },
     "v6.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -2086,6 +2104,7 @@
     },
     "v7.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -2166,6 +2185,7 @@
           "name": "transform"
         }
       ],
+      "module": "sklearn.preprocessing._encoders",
       "type": "OneHotEncoder"
     },
     "v8.1": {
@@ -2183,6 +2203,7 @@
         "sparse_output": "s15"
       },
       "machine": true,
+      "module": "sklearn.preprocessing._encoders",
       "type": "OneHotEncoder"
     },
     "v9.0": {
@@ -2192,6 +2213,7 @@
       "dtypes": [
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "neighbourhood"
