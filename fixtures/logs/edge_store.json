@@ -453,6 +453,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -546,6 +547,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -645,6 +647,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -725,6 +728,7 @@
     },
     "v1.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "sqft"
@@ -762,6 +766,7 @@
     },
     "v2.0": {
       "dtype": "bool",
+      "module": "pandas",
       "preview": {
         "columns": [
           "sqft"
@@ -799,6 +804,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price_per_sqft"
@@ -836,6 +842,7 @@
     },
     "v4.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price_per_sqft"
@@ -873,6 +880,7 @@
     },
     "v5.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price_per_sqft"

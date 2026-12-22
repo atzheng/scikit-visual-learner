@@ -6010,6 +6010,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -6101,6 +6102,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -6175,6 +6177,7 @@
     },
     "v10.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6193,6 +6196,7 @@
     },
     "v11.0": {
       "dtype": "object",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6221,6 +6225,7 @@
         "tol": "s32"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v12.1": {
@@ -6241,10 +6246,12 @@
         "tol": "s44"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v13.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6273,6 +6280,7 @@
         "tol": "s55"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v14.1": {
@@ -6293,10 +6301,12 @@
         "tol": "s67"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v15.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6325,6 +6335,7 @@
         "tol": "s78"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v16.1": {
@@ -6345,10 +6356,12 @@
         "tol": "s90"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v17.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6377,6 +6390,7 @@
         "tol": "s101"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v18.1": {
@@ -6397,10 +6411,12 @@
         "tol": "s113"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v19.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6430,6 +6446,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -6496,6 +6513,7 @@
         "tol": "s124"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v20.1": {
@@ -6516,10 +6534,12 @@
         "tol": "s136"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v21.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6548,6 +6568,7 @@
         "tol": "s147"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v22.1": {
@@ -6568,10 +6589,12 @@
         "tol": "s159"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v23.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6600,6 +6623,7 @@
         "tol": "s170"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v24.1": {
@@ -6620,10 +6644,12 @@
         "tol": "s182"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v25.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6652,6 +6678,7 @@
         "tol": "s193"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v26.1": {
@@ -6672,10 +6699,12 @@
         "tol": "s205"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v27.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6704,6 +6733,7 @@
         "tol": "s216"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v28.1": {
@@ -6724,10 +6754,12 @@
         "tol": "s228"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v29.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6746,6 +6778,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -6793,6 +6826,7 @@
         "tol": "s239"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v30.1": {
@@ -6813,10 +6847,12 @@
         "tol": "s251"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v31.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6845,6 +6881,7 @@
         "tol": "s262"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v32.1": {
@@ -6865,10 +6902,12 @@
         "tol": "s274"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v33.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6897,6 +6936,7 @@
         "tol": "s285"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v34.1": {
@@ -6917,10 +6957,12 @@
         "tol": "s297"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v35.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -6949,6 +6991,7 @@
         "tol": "s308"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v36.1": {
@@ -6969,10 +7012,12 @@
         "tol": "s320"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v37.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7001,6 +7046,7 @@
         "tol": "s331"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v38.1": {
@@ -7021,10 +7067,12 @@
         "tol": "s343"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v39.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7054,6 +7102,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -7120,6 +7169,7 @@
         "tol": "s354"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v40.1": {
@@ -7140,10 +7190,12 @@
         "tol": "s366"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v41.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7172,6 +7224,7 @@
         "tol": "s377"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v42.1": {
@@ -7192,10 +7245,12 @@
         "tol": "s389"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v43.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7224,6 +7279,7 @@
         "tol": "s400"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v44.1": {
@@ -7244,10 +7300,12 @@
         "tol": "s412"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v45.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7276,6 +7334,7 @@
         "tol": "s423"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v46.1": {
@@ -7296,10 +7355,12 @@
         "tol": "s435"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v47.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7328,6 +7389,7 @@
         "tol": "s446"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v48.1": {
@@ -7348,10 +7410,12 @@
         "tol": "s458"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v49.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7381,6 +7445,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -7447,6 +7512,7 @@
         "tol": "s469"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v50.1": {
@@ -7467,10 +7533,12 @@
         "tol": "s481"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v51.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7499,6 +7567,7 @@
         "tol": "s492"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v52.1": {
@@ -7519,10 +7588,12 @@
         "tol": "s504"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v53.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7551,6 +7622,7 @@
         "tol": "s515"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v54.1": {
@@ -7571,10 +7643,12 @@
         "tol": "s527"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v55.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7603,6 +7677,7 @@
         "tol": "s538"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v56.1": {
@@ -7623,10 +7698,12 @@
         "tol": "s550"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v57.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7655,6 +7732,7 @@
         "tol": "s561"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v58.1": {
@@ -7675,10 +7753,12 @@
         "tol": "s573"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v59.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7697,6 +7777,7 @@
     },
     "v6.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -7744,6 +7825,7 @@
         "tol": "s584"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v60.1": {
@@ -7764,10 +7846,12 @@
         "tol": "s596"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v61.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7796,6 +7880,7 @@
         "tol": "s607"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v62.1": {
@@ -7816,10 +7901,12 @@
         "tol": "s619"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v63.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7848,6 +7935,7 @@
         "tol": "s630"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v64.1": {
@@ -7868,10 +7956,12 @@
         "tol": "s642"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v65.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7900,6 +7990,7 @@
         "tol": "s653"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v66.1": {
@@ -7920,10 +8011,12 @@
         "tol": "s665"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v67.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7952,6 +8045,7 @@
         "tol": "s676"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v68.1": {
@@ -7972,10 +8066,12 @@
         "tol": "s688"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v69.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -7994,6 +8090,7 @@
     },
     "v7.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -8030,6 +8127,7 @@
       "type": "Series"
     },
     "v8.0": {
+      "module": "builtins",
       "repr": "[]",
       "type": "list[0]"
     },
@@ -8071,6 +8169,7 @@
           "name": "set_params"
         }
       ],
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     },
     "v9.1": {
@@ -8091,6 +8190,7 @@
         "tol": "s21"
       },
       "machine": true,
+      "module": "sklearn.linear_model._ridge",
       "type": "Ridge"
     }
   },

@@ -751,6 +751,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -830,6 +831,7 @@
       "dtypes": [
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "neighbourhood"
@@ -868,6 +870,7 @@
     },
     "v10.0": {
       "dtype": "float64",
+      "module": "scipy.sparse._csr",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -916,6 +919,7 @@
     },
     "v11.0": {
       "dtype": "float64",
+      "module": "scipy.sparse._csr",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -964,6 +968,7 @@
     },
     "v2.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1006,6 +1011,7 @@
       "dtypes": [
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "neighbourhood"
@@ -1049,6 +1055,7 @@
       "dtypes": [
         "str"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "neighbourhood"
@@ -1087,6 +1094,7 @@
     },
     "v5.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1124,6 +1132,7 @@
     },
     "v6.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1204,6 +1213,7 @@
           "name": "transform"
         }
       ],
+      "module": "sklearn.preprocessing._encoders",
       "type": "OneHotEncoder"
     },
     "v7.1": {
@@ -1221,14 +1231,17 @@
         "sparse_output": "s15"
       },
       "machine": true,
+      "module": "sklearn.preprocessing._encoders",
       "type": "OneHotEncoder"
     },
     "v8.0": {
+      "module": "builtins",
       "repr": "[array(['Downt... dtype=object)]",
       "type": "list[1]"
     },
     "v9.0": {
       "dtype": "object",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [

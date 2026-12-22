@@ -16,7 +16,8 @@ function restore(id: string): boolean {
 
 /** Offers the newest saved changes to link code, and says what happened after a restore. */
 export function RestoreNotice() {
-  const { list, doc, dismissed, restored } = useLinkWork();
+  const { list, dismissed, restored } = useLinkWork();
+  const doc = useStore((s) => s.doc);
   const source = useStore((s) => s.source);
   const origin = useStore((s) => s.origin);
   const loaded = useFiles((s) => s.files);

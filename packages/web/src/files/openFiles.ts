@@ -4,7 +4,7 @@
  */
 
 import { create } from 'zustand';
-import { replaceDocument, useLinkWork } from '../storage/linkWork';
+import { docState, linkDoc, type Doc } from '../storage/doc';
 import { useStore } from '../store';
 import { addUploads, pushNotes } from './filesStore';
 import { checkCodeFile, isCodeFile, readCodeFile, type CodeResult } from './notebook';
@@ -12,12 +12,13 @@ import { checkCodeFile, isCodeFile, readCodeFile, type CodeResult } from './note
 /**
  * `name`: the file that last replaced the editor's code, until the student edits or runs.
  * `overLink`: that file when it was opened over link code, so it is saved apart from the reader's
- * own code (CONTRACTS.md 10.14); it stays until dismissed or other code is loaded.
+ * own code (CONTRACTS.md 10.14), and the document it became. The page says so while the editor holds
+ * that document (undo leaves it, redo comes back), until dismissed.
  */
-export const useOpened = create<{ name: string | null; overLink: string | null }>()(() => ({
-  name: null,
-  overLink: null,
-}));
+export const useOpened = create<{
+  name: string | null;
+  overLink: { name: string; doc: Doc } | null;
+}>()(() => ({ name: null, overLink: null }));
 
 export const dismissOpened = (): void => useOpened.setState({ name: null, overLink: null });
 
@@ -46,15 +47,18 @@ async function openCode(file: File): Promise<void> {
   if (mine !== seq) return;
   if (!r.ok) return note(r.error);
   if (refuseWhileRunning(file)) return; // a run can start while the file is read
-  const before = useStore.getState();
+  const { doc: old, setSource } = useStore.getState();
   useOpened.setState({ name: null });
-  const fromLink = before.origin === 'link' || before.origin === 'edited';
   // The editor turns this into one transaction, so undo brings the old code back.
-  const load = () => before.setSource(r.code);
-  // Over link code the file is a new document, saved apart from the changes it replaces.
-  if (fromLink) replaceDocument(load, useLinkWork.getState().files);
-  else load();
-  useOpened.setState({ name: file.name, overLink: fromLink ? file.name : null });
+  let overLink: { name: string; doc: Doc } | null = null;
+  if (old.kind === 'link') {
+    // Over link code the file is a new document, saved apart from the changes it replaces.
+    const { files } = old;
+    const doc = linkDoc({ linkSource: null, loaded: r.code, files, touched: true });
+    useStore.setState(docState(r.code, doc));
+    overLink = { name: file.name, doc };
+  } else setSource(r.code);
+  useOpened.setState({ name: file.name, overLink });
   document.querySelector<HTMLElement>('#pane-editor .cm-content')?.focus();
 }
 
@@ -73,11 +77,11 @@ export async function openFiles(list: File[]): Promise<void> {
 }
 
 useStore.subscribe((s, prev) => {
-  const { name, overLink } = useOpened.getState();
   // The undo hint is about the code as opened: an edit, an undo or a run makes it stale.
-  if (name !== null && (s.source !== prev.source || s.runSeq !== prev.runSeq)) {
+  if (
+    useOpened.getState().name !== null &&
+    (s.source !== prev.source || s.runSeq !== prev.runSeq)
+  ) {
     useOpened.setState({ name: null });
   }
-  // A link or "Back to my code" loads other code, and only those leave origin 'edited'.
-  if (overLink !== null && s.origin !== 'edited') useOpened.setState({ overLink: null });
 });

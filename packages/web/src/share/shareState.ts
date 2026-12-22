@@ -2,42 +2,32 @@ import { create } from 'zustand';
 import { STARTER_EXAMPLE } from '../course';
 import { addLinkFiles } from '../files/filesStore';
 import { getLocalStorage, readAutosave } from '../storage/autosave';
-import { replaceDocument } from '../storage/linkWork';
+import { docState, linkDoc, originOf, ownDoc } from '../storage/doc';
+import { flushAutosave } from '../storage/linkWork';
 import { useStore } from '../store';
 import { decodeShare, fragmentPayload } from './link';
 import { hasUnsavedWork, nextOrigin } from './origin';
 
 interface ShareState {
-  /** Source as it arrived by link; origin stays 'link' only while the editor holds exactly this. */
-  linkSource: string | null;
   /** Message when the fragment could not be opened. */
   loadError: string | null;
   dismissError(): void;
 }
 
 export const useShare = create<ShareState>()((set) => ({
-  linkSource: null,
   loadError: null,
   dismissError: () => set({ loadError: null }),
 }));
 
-/** Source the editor held at the last load (page start, link, back to my code). */
-let baseline = useStore.getState().source;
 let loadSeq = 0;
 
-/** Called when the initial source changes (autosave restore) so it does not count as unsaved work. */
-export function setBaseline(source: string): void {
-  baseline = source;
-}
-
 /** origin: 'link' -> 'edited' on the first edit or Run. */
-useStore.subscribe((s) => {
-  const next = nextOrigin(s.origin, {
-    source: s.source,
-    linkSource: useShare.getState().linkSource,
-    running: s.running,
-  });
-  if (next !== s.origin) useStore.setState({ origin: next });
+useStore.subscribe(() => {
+  const { doc, source, running } = useStore.getState();
+  if (doc.kind !== 'link' || doc.touched) return;
+  if (nextOrigin('link', { source, running, linkSource: doc.linkSource }) === 'link') return;
+  doc.touched = true;
+  useStore.setState({ origin: originOf(doc) });
 });
 
 function clearHash(): void {
@@ -65,36 +55,40 @@ export async function loadFromHash(
     return;
   }
   const s = useStore.getState();
+  const unsaved = hasUnsavedWork({
+    origin: s.origin,
+    running: s.running,
+    source: s.source,
+    baseline: s.doc.loaded,
+  });
   if (
     opts.confirmReplace &&
-    hasUnsavedWork({ origin: s.origin, running: s.running, source: s.source, baseline }) &&
+    unsaved &&
     !opts.confirmReplace(
       'Open the code from this link? Your current code in the editor will be replaced.',
     )
   ) {
     return;
   }
-  replaceDocument(
-    () => {
-      baseline = r.payload.code;
-      useShare.setState({ linkSource: r.payload.code, loadError: null });
-      useStore.setState({ source: r.payload.code, origin: 'link' });
-    },
-    Object.keys(r.payload.files ?? {}),
-  );
-  if (r.payload.files) await addLinkFiles(r.payload.files);
+  const { code, files } = r.payload;
+  const doc = linkDoc({
+    linkSource: code,
+    loaded: code,
+    files: Object.keys(files ?? {}),
+    touched: false,
+  });
+  useShare.setState({ loadError: null });
+  useStore.setState(docState(code, doc));
+  if (files) await addLinkFiles(files);
 }
 
 /** Leave link code and go back to the reader's own code: the autosave, else the starter example. */
 export function backToMyCode(): void {
   loadSeq++;
-  replaceDocument(() => {
-    const saved = readAutosave(getLocalStorage());
-    const source = saved ?? STARTER_EXAMPLE;
-    baseline = source;
-    useShare.setState({ linkSource: null });
-    useStore.setState({ source, origin: saved === null ? 'starter' : 'autosave' });
-  }, []);
+  flushAutosave(); // what is pending may be the own code itself
+  const saved = readAutosave(getLocalStorage());
+  const source = saved ?? STARTER_EXAMPLE;
+  useStore.setState(docState(source, ownDoc(saved === null ? 'starter' : 'autosave', source)));
   clearHash();
   const ed = document.querySelector<HTMLElement>('#pane-editor .cm-content');
   (ed ?? document.getElementById('pane-editor'))?.focus();

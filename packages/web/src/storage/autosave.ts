@@ -4,7 +4,7 @@
  * Storage can be missing or throw (private windows, blocked site data): every access is guarded.
  */
 
-import { fragmentPayload } from '../share/link';
+import type { Doc, LinkDoc } from './doc';
 
 export const AUTOSAVE_KEY = 'machines.source.v1';
 export const AUTOSAVE_DELAY_MS = 600;
@@ -80,19 +80,30 @@ export function autosaveAction(s: {
   return s.source === s.starter ? 'clear' : 'save';
 }
 
-/** Load precedence: link code > autosave > starter example. */
-export function chooseInitial(s: { hash: string; autosave: string | null; starter: string }): {
+/**
+ * The reader's own code at page start: the autosave, else the starter. A share link is opened over
+ * it (share/shareState), so undo after it leads back to what really is the own code.
+ */
+export function chooseInitial(s: { autosave: string | null; starter: string }): {
   source: string;
-  origin: Origin;
+  origin: 'starter' | 'autosave';
 } {
-  // A link is opened later by the share loader; until then the page shows the starter.
-  if (fragmentPayload(s.hash) !== null) return { source: s.starter, origin: 'starter' };
   if (s.autosave !== null) return { source: s.autosave, origin: 'autosave' };
   return { source: s.starter, origin: 'starter' };
 }
 
+/** A text to save, with the document it belongs to. */
+export interface Unsaved {
+  origin: Origin;
+  source: string;
+  doc: Doc;
+}
+
 export interface Autosaver {
-  /** Call on every change; the save happens after the delay without further changes. */
+  /**
+   * Call on every change; the save happens after the delay without further changes. What to save is
+   * taken now, and a save pending for another document is done first.
+   */
   schedule(): void;
   /** Save now if a save is pending (page hide). */
   flush(): void;
@@ -100,9 +111,9 @@ export interface Autosaver {
 
 export function createAutosaver(opts: {
   kv: KV | null;
-  state(): { origin: Origin; source: string; linkSource?: string | null };
+  state(): Unsaved;
   /** Saves changed link code; false when the browser refused. */
-  saveLink?: (source: string) => boolean;
+  saveLink?: (doc: LinkDoc, source: string) => boolean;
   starter: string;
   delayMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -113,6 +124,7 @@ export function createAutosaver(opts: {
   const setT = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearT = opts.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
   let timer: unknown = null;
+  let pending: Unsaved | null = null;
   let warned = false;
   const wrote = (ok: boolean): void => {
     if (!ok && !warned) {
@@ -122,15 +134,30 @@ export function createAutosaver(opts: {
   };
   const apply = (): void => {
     timer = null;
-    const s = opts.state();
-    const a = autosaveAction({ ...s, starter: opts.starter });
-    if (a === 'save') wrote(writeAutosave(opts.kv, s.source));
-    else if (a === 'save-link' && opts.saveLink) wrote(opts.saveLink(s.source));
-    else if (a === 'clear') clearAutosave(opts.kv);
+    const s = pending;
+    pending = null;
+    if (!s) return;
+    const linkSource = s.doc.kind === 'link' ? s.doc.linkSource : null;
+    const a = autosaveAction({ ...s, starter: opts.starter, linkSource });
+    if (a === 'save-link') {
+      if (s.doc.kind === 'link' && opts.saveLink) wrote(opts.saveLink(s.doc, s.source));
+      return;
+    }
+    if (a === 'skip' || (s.doc.kind === 'own' && s.source === s.doc.stored)) return;
+    if (a === 'clear') clearAutosave(opts.kv);
+    else {
+      const ok = writeAutosave(opts.kv, s.source);
+      wrote(ok);
+      if (!ok) return;
+    }
+    if (s.doc.kind === 'own') s.doc.stored = s.source;
   };
   return {
     schedule() {
       if (timer !== null) clearT(timer);
+      const { origin, source, doc } = opts.state();
+      if (pending && pending.doc !== doc) apply();
+      pending = { origin, source, doc };
       timer = setT(apply, opts.delayMs ?? AUTOSAVE_DELAY_MS);
     },
     flush() {
