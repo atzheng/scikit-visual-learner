@@ -101,7 +101,16 @@ export interface StagePlan {
   items: PlanItem[];
   wires: PlanWire[];
   /** Inline scalars and literals, one text line each, beside the call box (nested: under the owner). */
-  values: { x: number; y: number; w: number; lines: string[]; call?: number } | null;
+  /** The inline values: one argument card each (`cards`: its rows; `lines`: its full text). */
+  values: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    lines: string[];
+    cards: string[][];
+    call?: number;
+  } | null;
   /**
    * svl-a9e: true when the call is a method drawn inside its owner's card; `box` is then the method's box
    * inside that card (canvas coordinates) and there is no separate call box.
@@ -147,6 +156,139 @@ export function valueCardText(v: ValueCard, names: string[] = v.names.map((n) =>
   const who = [...new Set(names)].join(', ');
   return v.text === null ? who : `${who} = ${v.text}`;
 }
+const BREAKS = /[\n\r\t\v\f\u2028\u2029]/;
+const ESCAPES: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };
+const escaped = (c: string): string =>
+  ESCAPES[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`;
+
+/**
+ * A literal's source text (or a repr) on one line. Outside strings, line breaks with their indentation become one
+ * space and comments go. Inside a string nothing is collapsed: a real newline or tab is drawn as its escape.
+ */
+export function oneLine(src: string): string {
+  if (!BREAKS.test(src)) return src;
+  let out = '';
+  let quote = ''; // the delimiter of the string we are in
+  let raw = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (quote) {
+      if (c === '\\') {
+        const next = src[i + 1] ?? '';
+        const eol = next === '\r' && src[i + 2] === '\n' ? 2 : next === '\n' ? 1 : 0;
+        // a backslash before a line break continues the line: it is no part of the value, unless the string is raw
+        if (eol && !raw) i += eol;
+        else {
+          out += c + (BREAKS.test(next) ? escaped(next) : next);
+          i++;
+        }
+      } else if (src.startsWith(quote, i)) {
+        out += quote;
+        i += quote.length - 1;
+        quote = '';
+      } else if (c === '\r' && src[i + 1] === '\n') {
+        continue; // Python reads CRLF in source as one newline
+      } else out += BREAKS.test(c) ? escaped(c) : c;
+    } else if (c === '"' || c === "'") {
+      quote = src.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
+      raw = /r[bf]?$/i.test(out);
+      out += quote;
+      i += quote.length - 1;
+    } else if (c === '#') {
+      while (i + 1 < src.length && !/[\n\r]/.test(src[i + 1]!)) i++;
+    } else if (/\s/.test(c) || (c === '\\' && /[\n\r]/.test(src[i + 1] ?? ''))) {
+      let j = i;
+      while (j < src.length && /[\s\\]/.test(src[j]!)) j++;
+      const run = src.slice(i, j);
+      if (!BREAKS.test(run)) out += run;
+      else if (!/[([{]$/.test(out) && !/^[)\]}]/.test(src.slice(j))) out = `${out.trimEnd()} `;
+      else out = out.trimEnd();
+      i = j - 1;
+    } else out += c;
+  }
+  return out;
+}
+
+const points = (s: string): string[] => Array.from(s);
+
+/** Cuts `s` to `max` code points with "…" in the middle (names, strings). */
+function cut(s: string, max: number): string {
+  const c = points(s);
+  if (c.length <= max) return s;
+  const head = Math.ceil((max - 1) / 2);
+  return `${c.slice(0, head).join('')}…${c.slice(c.length - (max - 1 - head)).join('')}`;
+}
+
+const NUMBER = String.raw`-?(?:0[xXoObB]\w+|(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?j?)`;
+
+/**
+ * A number in at most `max` characters that still says its size: fraction digits are cut and the exponent stays
+ * (`1.2345…e-05`); digits of the integer part are never dropped silently (`1234567…(25 digits)`). `open`: the
+ * recorder had already cut it, so the count is a lower bound. A very small `max` may be exceeded.
+ */
+function cutNumber(n: string, max: number, open = false): string {
+  if (n.length <= max && !open) return n;
+  const [, sign = '', int = '', frac = '', exp = ''] =
+    /^(-?)([\d_]*)(\.\d*)?((?:[eE][+-]?\d+)?j?)$/.exec(n) ?? [];
+  const least = sign.length + int.length; // what must survive for the size to stay readable
+  if (exp && least + 1 + exp.length <= max) return `${n.slice(0, max - 1 - exp.length)}…${exp}`;
+  if (!exp && frac && least + 2 <= max) return `${n.slice(0, max - 1)}…`;
+  const digits = (int || n).replace(/\D/g, '').length;
+  const note = `…(${digits}${open ? '+' : ''} digits)${exp}`;
+  return `${n.slice(0, Math.max(sign.length + 1, Math.min(least - 1, max - note.length)))}${note}`;
+}
+
+/** Where the numbers of a repr or literal are, outside its strings. */
+function numberSpans(s: string): [number, number][] {
+  const re = new RegExp(
+    String.raw`("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)|(?<![A-Za-z_\d.])${NUMBER}`,
+    'g',
+  );
+  return [...s.matchAll(re)].flatMap((m) =>
+    m[1] === undefined ? [[m.index, m.index + m[0].length] as [number, number]] : [],
+  );
+}
+
+/**
+ * A value's text in at most `max` characters. A number keeps its size (`cutNumber`); anything else is cut in
+ * the middle, never through a number outside a string.
+ */
+function cutValue(s: string, max: number): string {
+  const whole = new RegExp(`^(${NUMBER})(…|\\.\\.\\.)?$`).exec(s);
+  if (whole) return cutNumber(whole[1]!, max, whole[2] !== undefined);
+  const c = points(s);
+  if (c.length <= max) return s;
+  const h = Math.ceil((max - 1) / 2);
+  let head = c.slice(0, h).join('').length;
+  let tail = s.length - c.slice(c.length - (max - 1 - h)).join('').length;
+  const spans = numberSpans(s);
+  for (const [a, b] of spans) {
+    if (a < head && head < b) head = a;
+    if (a < tail && tail < b) tail = b;
+  }
+  const out = `${s.slice(0, head)}…${s.slice(tail)}`;
+  // nothing but brackets left: show the first number, shortened honestly, instead
+  const [first] = spans;
+  if (first && !/[\p{L}\p{N}]/u.test(out)) {
+    const [a, b] = first;
+    const more = b < s.length - 1 ? '…' : '';
+    return `${s.slice(0, a)}${cutNumber(s.slice(a, b), max - a - 2)}${more}${s.slice(-1)}`;
+  }
+  return out;
+}
+/** A value card always keeps at least this much of its value, however long its names are. */
+const VALUE_MIN_CHARS = 10;
+
+/** What a value card draws (svl-c10): `valueCardText` with long names, then the value, cut to the card's width. */
+export function valueCardShown(v: ValueCard, names?: string[]): string {
+  const text = valueCardText(v, names);
+  if (v.text === null || text.length <= VALUE_CARD_MAX_CHARS)
+    return cut(text, VALUE_CARD_MAX_CHARS);
+  const who = text.slice(0, text.length - v.text.length - 3);
+  const room = VALUE_CARD_MAX_CHARS - 3;
+  const name = cut(who, Math.max(room - v.text.length, room - VALUE_MIN_CHARS));
+  return `${name} = ${cutValue(v.text, room - name.length)}`;
+}
 /** The size of a value card's box (svl-o6m): one line of its text, at most `VALUE_CARD_MAX_CHARS` characters wide. */
 export const VALUE_CARD_MAX_CHARS = 26;
 export function valueCardSize(v: ValueCard): Size {
@@ -160,8 +302,9 @@ export function cardKey(p: StageParticipant, merged: boolean): string {
   return merged && p.object !== null ? `${p.node}#${p.object}` : p.node;
 }
 
-/** Inline values are cut at this many characters; they sit beside the call box unless that is wider than the other. */
-const VALUE_MAX_CHARS = 22;
+/** An argument card's row holds this many characters; the cards sit beside the call box unless that is wider than the other. */
+export const ARG_MAX_CHARS = 24;
+const ARG = { char: 7.3, padX: 20, row: 16, padY: 6, gap: 4 };
 const VALUES_BESIDE_MAX = 400;
 
 /** Does any (axis-aligned) segment of the polyline touch the rect, padded by 6 px? */
@@ -186,10 +329,51 @@ function wireHits(
 const rowWidth = (sizes: Size[]): number =>
   sizes.reduce((a, s) => a + s.w, 0) + Math.max(0, sizes.length - 1) * STAGE.colGap;
 
-/** `in  test_size = 0.2`, `out score = 0.93 : float`: the word, not a colour, says which way it goes. */
+/**
+ * `in  test_size = 0.2`, `out score = 0.93 : float`: the word, not a colour, says which way it goes. A value the
+ * recorder kept none of says so; nothing else (no source expression) stands in for it.
+ */
 export function valueLine(v: StageModel['values'][number]): string {
-  const text = v.text ?? '?';
-  return `${v.role === 'input' ? 'in ' : 'out'}  ${v.param} = ${text}${v.type ? ` : ${v.type}` : ''}`;
+  const head = `${v.role === 'input' ? 'in ' : 'out'}  ${v.param}`;
+  const type = v.type ? ` : ${v.type}` : '';
+  return v.text === null
+    ? `${head}${type} (value not recorded)`
+    : `${head} = ${oneLine(v.text)}${type}`;
+}
+
+/**
+ * The rows of an inline value's card (svl-c10): one row when the whole value fits (the type is left out before
+ * anything is cut), else the parameter on the first row and the value under it. The full line is the tooltip.
+ */
+export function argRows(v: StageModel['values'][number]): string[] {
+  const dir = v.role === 'input' ? 'in ' : 'out';
+  const head = `${dir} ${v.param}`;
+  const type = v.type ? ` : ${v.type}` : '';
+  const text = v.text === null ? null : oneLine(v.text);
+  if (text !== null)
+    for (const t of [type, ''])
+      if (`${head} = ${text}${t}`.length <= ARG_MAX_CHARS) return [`${head} = ${text}${t}`];
+  const room = ARG_MAX_CHARS - 2;
+  const first = `${dir} ${cut(v.param, ARG_MAX_CHARS - dir.length - 3)}${text === null ? '' : ' ='}`;
+  if (text === null) return [first, `  ${cut(`not recorded${type}`, room)}`];
+  const value = text.length + type.length <= room ? `${text}${type}` : cutValue(text, room);
+  return [first, `  ${value}`];
+}
+
+const argHeight = (rows: string[]): number => rows.length * ARG.row + ARG.padY;
+
+/** The column of argument cards for a call's inline values (at 0, 0). */
+function argBlock(values: StageModel['values']): NonNullable<StagePlan['values']> {
+  const cards = values.map(argRows);
+  const chars = Math.max(...cards.flat().map((r) => r.length));
+  return {
+    x: 0,
+    y: 0,
+    w: Math.ceil(chars * ARG.char) + ARG.padX,
+    h: cards.reduce((a, c) => a + argHeight(c), 0) + (cards.length - 1) * ARG.gap,
+    lines: values.map(valueLine),
+    cards,
+  };
 }
 
 /**
@@ -445,12 +629,8 @@ export function planStage(
 
   let vals: StagePlan['values'] = null;
   if (stage.values.length) {
-    const lines = stage.values.map(valueLine);
-    // a long value is cut at VALUE_MAX_CHARS (the renderer ellipsizes it and keeps the full text as its title),
-    // so one inline value cannot widen the canvas and shrink the stage's zoom
-    const w =
-      Math.ceil(Math.min(VALUE_MAX_CHARS, Math.max(...lines.map((l) => l.length))) * 7.2) + 16;
-    const h = lines.length * 18;
+    const block = argBlock(stage.values);
+    const { w, h } = block;
     let x = boxX + box.w + STAGE.valuesGap + labelW;
     let y = boxY;
     // beside the box would make a wide canvas: put the values under the box's right edge instead when no
@@ -458,14 +638,14 @@ export function planStage(
     if (x + w > VALUES_BESIDE_MAX) {
       const below = { x: Math.max(boxX, boxX + box.w - w), y: boxY + box.h + 6, w, h };
       if (
-        (!outsHere.length || h + 14 <= STAGE.rowGap - 8) &&
+        (!outsHere.length || h <= STAGE.rowGap - 14) &&
         !wires.some((wr) => wireHits(wr.points, below))
       ) {
         x = below.x;
         y = below.y;
       }
     }
-    vals = { x, y, w, lines };
+    vals = { ...block, x, y };
   }
 
   // shift everything so nothing is left of the margin, then size the canvas
@@ -478,7 +658,7 @@ export function planStage(
   const minX = Math.min(0, ...items.map((it) => it.rect.x));
   if (vals) {
     maxX = Math.max(maxX, vals.x + vals.w);
-    maxY = Math.max(maxY, vals.y + vals.lines.length * 18);
+    maxY = Math.max(maxY, vals.y + vals.h);
   }
   const dx = STAGE.margin - minX;
   const dy = STAGE.margin;
@@ -672,10 +852,7 @@ function planNested(
   let vals: StagePlan['values'] = null;
   const valueRows = calls.flatMap((c) => c.stage.values);
   if (valueRows.length) {
-    const lines = valueRows.map(valueLine);
-    const w =
-      Math.ceil(Math.min(VALUE_MAX_CHARS, Math.max(...lines.map((l) => l.length))) * 7.2) + 16;
-    vals = { x: ownerX, y: so.h + 8, w, lines };
+    vals = { ...argBlock(valueRows), x: ownerX, y: so.h + 8 };
   }
 
   // shift so nothing is above or left of the margin, then size the canvas
@@ -689,7 +866,7 @@ function planNested(
   }
   if (vals) {
     maxX = Math.max(maxX, vals.x + vals.w);
-    maxY = Math.max(maxY, vals.y + vals.lines.length * 18);
+    maxY = Math.max(maxY, vals.y + vals.h);
   }
   const dx = STAGE.margin;
   const dy = STAGE.margin - minY;
@@ -1552,7 +1729,7 @@ export async function mountTwoPane(
   function paintValue(box: HTMLElement, value: ValueCard, event: number | null): void {
     const names = valueNames(value, event);
     const shown = valueCardText(value, names.length ? names : [value.name]);
-    box.firstElementChild!.textContent = shown;
+    box.firstElementChild!.textContent = valueCardShown(value, names.length ? names : [value.name]);
     box.title = `${shown}${value.type ? ` (${value.type})` : ''}${
       value.text !== null && reprTruncated(value.text) ? ', shortened' : ''
     }`;
@@ -2824,12 +3001,15 @@ export async function mountTwoPane(
       blk.style.left = `${b.x}px`;
       blk.style.top = `${b.y}px`;
       blk.style.width = `${b.w}px`;
-      for (const l of b.lines) {
-        const row = el(doc, 'div', 'md-stage-value', l);
-        row.title = l;
-        row.setAttribute('role', 'listitem');
-        blk.append(row);
-      }
+      b.cards.forEach((rows, k) => {
+        const full = b.lines[k]!;
+        const card = el(doc, 'div', 'md-stage-value');
+        for (const r of rows) card.append(el(doc, 'div', 'md-stage-value-row', r));
+        card.title = full;
+        card.setAttribute('role', 'listitem');
+        card.setAttribute('aria-label', full); // equal to the title: read once
+        blk.append(card);
+      });
       valuesEl.append(blk);
     }
   }
