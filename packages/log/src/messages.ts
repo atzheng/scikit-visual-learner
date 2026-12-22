@@ -32,7 +32,7 @@ export interface OpenEvent {
 
 /**
  * What to document: an event's callee (`module` + `name`, as logged), or `module: null` with a full dotted
- * name (`sklearn.linear_model.LinearRegression.fit`). Student definitions (module `__main__`) are read from
+ * name (`sklearn.linear_model.LinearRegression.fit`), which may name a module (`sklearn.linear_model`). Student definitions (module `__main__`) are read from
  * `source` (the program text that produced the event); it is ignored for library targets.
  */
 export interface DocTarget {
@@ -41,6 +41,8 @@ export interface DocTarget {
   source?: string;
   /** The last part of `name` is an attribute (constructor parameter, fitted attribute, property), not a method. */
   attr?: boolean;
+  /** Student targets: the line of the `def` / `class` statement meant, when known. */
+  line?: number;
 }
 
 export interface DocEntry {
@@ -61,7 +63,7 @@ export type DocSection =
 export interface Doc {
   /** Public dotted path, e.g. `sklearn.linear_model.LinearRegression.fit`. */
   qualname: string;
-  kind: 'function' | 'class' | 'method' | 'attribute';
+  kind: 'function' | 'class' | 'method' | 'attribute' | 'module';
   signature: string | null;
   summary: string;
   description: string;
