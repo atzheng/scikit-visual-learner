@@ -121,8 +121,6 @@ function FullDiagram({
   const step = useStore((s) => s.step);
   const setStep = useStore((s) => s.setStep);
   const selectedNode = useStore((s) => s.selection.node);
-  const showAll = useStore((s) => s.showAllObjects);
-  const setShowAll = useStore((s) => s.setShowAllObjects);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -498,15 +496,6 @@ function FullDiagram({
           title="Keep the boxes of the current step in view, at a readable size"
         >
           Follow
-        </button>
-        <button
-          type="button"
-          className="objects-toggle"
-          aria-pressed={showAll}
-          onClick={() => setShowAll(!showAll)}
-          title="Draw every object as a box, instead of folding unnamed one-use temporaries into small chips on their wires"
-        >
-          All objects
         </button>
         <button
           type="button"
