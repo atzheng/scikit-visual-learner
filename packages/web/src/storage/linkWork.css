@@ -1,0 +1,16 @@
+.restore-menu {
+  border-top: 1px solid var(--border);
+  width: max-content;
+  max-width: min(440px, 90vw);
+}
+
+.restore-menu p {
+  margin: 0;
+  padding: 6px 10px 2px;
+  font-size: 0.85em;
+}
+
+.restore-menu code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

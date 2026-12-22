@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   AUTOSAVE_KEY,
-  LINK_WORK_KEY,
   autosaveAction,
   chooseInitial,
   createAutosaver,
@@ -108,7 +107,11 @@ describe('createAutosaver', () => {
     try {
       const kv = memory();
       const st = { origin: 'autosave' as const, source: 'a' };
-      const saver = createAutosaver({ kv, state: () => st, starter: 's', delayMs: 100 });
+      const saveLink = (source: string) => {
+        kv.setItem('link', source);
+        return true;
+      };
+      const saver = createAutosaver({ kv, state: () => st, saveLink, starter: 's', delayMs: 100 });
       saver.schedule();
       st.source = 'ab';
       vi.advanceTimersByTime(50);
@@ -131,7 +134,11 @@ describe('createAutosaver', () => {
         origin: 'link',
         source: 'link code',
       };
-      const saver = createAutosaver({ kv, state: () => st, starter: 's', delayMs: 100 });
+      const saveLink = (source: string) => {
+        kv.setItem('link', source);
+        return true;
+      };
+      const saver = createAutosaver({ kv, state: () => st, saveLink, starter: 's', delayMs: 100 });
       saver.schedule();
       vi.advanceTimersByTime(100);
       expect(kv.getItem(AUTOSAVE_KEY)).toBe('mine'); // link code did not overwrite it
@@ -139,9 +146,9 @@ describe('createAutosaver', () => {
       st.source = 'changed';
       saver.schedule();
       saver.flush();
-      // edited link code goes to its own slot: the reader's own code is untouched
+      // edited link code goes elsewhere: the reader's own code is untouched
       expect(kv.getItem(AUTOSAVE_KEY)).toBe('mine');
-      expect(kv.getItem(LINK_WORK_KEY)).toBe('changed');
+      expect(kv.getItem('link')).toBe('changed');
       st.origin = 'autosave';
       st.source = 'my new work';
       saver.schedule();

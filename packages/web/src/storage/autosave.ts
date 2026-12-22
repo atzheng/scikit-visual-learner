@@ -7,8 +7,6 @@
 import { fragmentPayload } from '../share/link';
 
 export const AUTOSAVE_KEY = 'machines.source.v1';
-/** Recovery copy of link code the reader edited. Never restored automatically (CONTRACTS.md 10.14). */
-export const LINK_WORK_KEY = 'machines.linkwork.v1';
 export const AUTOSAVE_DELAY_MS = 600;
 
 export type Origin = 'starter' | 'autosave' | 'link' | 'edited';
@@ -63,14 +61,22 @@ export function clearAutosave(kv: KV | null): void {
  * 'edited', which only link code reaches) it goes to the separate link slot, so it cannot
  * replace the reader's earlier work. The starter text is not saved, and returning to it clears
  * the main slot so an old autosave does not come back.
+ *
+ * A blank editor, the starter (undo can bring it back over link code) and link code still exactly
+ * as it arrived (`linkSource`) are not changed work, so they are not saved. Changed link work goes
+ * to the list of ./linkList.
  */
 export function autosaveAction(s: {
   origin: Origin;
   source: string;
   starter: string;
+  linkSource?: string | null;
 }): 'save' | 'save-link' | 'clear' | 'skip' {
   if (s.origin === 'link') return 'skip';
-  if (s.origin === 'edited') return 'save-link';
+  if (s.origin === 'edited') {
+    const unchanged = s.source === s.starter || s.source === s.linkSource;
+    return unchanged || s.source.trim() === '' ? 'skip' : 'save-link';
+  }
   return s.source === s.starter ? 'clear' : 'save';
 }
 
@@ -94,7 +100,9 @@ export interface Autosaver {
 
 export function createAutosaver(opts: {
   kv: KV | null;
-  state(): { origin: Origin; source: string };
+  state(): { origin: Origin; source: string; linkSource?: string | null };
+  /** Saves changed link code; false when the browser refused. */
+  saveLink?: (source: string) => boolean;
   starter: string;
   delayMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -117,7 +125,7 @@ export function createAutosaver(opts: {
     const s = opts.state();
     const a = autosaveAction({ ...s, starter: opts.starter });
     if (a === 'save') wrote(writeAutosave(opts.kv, s.source));
-    else if (a === 'save-link') wrote(writeAutosave(opts.kv, s.source, LINK_WORK_KEY));
+    else if (a === 'save-link' && opts.saveLink) wrote(opts.saveLink(s.source));
     else if (a === 'clear') clearAutosave(opts.kv);
   };
   return {
