@@ -42,14 +42,11 @@ const STAGE_PAD_H = 90;
  * it does not change with the step (the summary wraps) or with the drawing itself. `WIDE` is the container query
  * of diagram.css: side by side, the stage gets `STAGE_SHARE`.
  */
-function stagePane(host: HTMLElement): { w: number; h: number } | null {
+function stagePane(host: HTMLElement, shelf: number): { w: number; h: number } | null {
   const w = host.clientWidth - 16;
   const h = host.clientHeight - 16;
   if (w <= 0 || h <= 0) return null;
-  // the shelf is never narrower than its widest card (fitStage), so the stage gets the rest
-  let shelf = 0;
-  for (const c of host.querySelectorAll<HTMLElement>('.md-shelf-sec .md-card'))
-    shelf = Math.max(shelf, parseFloat(c.style.width) || 0);
+  // the shelf is never narrower than its widest card (`fitStage`), so the stage gets the rest
   return w >= WIDE
     ? {
         w: Math.min(Math.round(w * STAGE_SHARE), w - shelf - SHELF_PAD) - STAGE_PAD_W,
@@ -82,6 +79,7 @@ export function TwoPaneView({
   const pending = useRef<{ model: GraphModel; log: EventLog } | null>(null);
   const applied = useRef<{ mounted: unknown; step: number } | null>(null);
   const scale = useRef(1);
+  const shelfWidth = useRef(0);
   const latest = useRef({ onHoverEdge, onClickEdge });
   latest.current = { onHoverEdge, onClickEdge };
   const { openDocs, docsPanel } = useDocs();
@@ -117,7 +115,10 @@ export function TwoPaneView({
         onSelectNode: (id) => useStore.getState().selectNode(id),
         onOpenDocs: (t, nodeId) => openDocsRef.current(t, nodeId),
         elk: elkRef.current,
-        pane: () => stagePane(host),
+        pane: (shelfW) => {
+          shelfWidth.current = shelfW;
+          return stagePane(host, shelfW);
+        },
       }).then(
         (ctl) => {
           if (cancelled) {
@@ -276,9 +277,9 @@ export function TwoPaneView({
     const host = hostRef.current;
     if (!host) return;
     // a resized pane is planned again (the layout folds to fit it); the zoom then follows
-    let planned = stagePane(host);
+    let planned = stagePane(host, shelfWidth.current);
     const ro = new ResizeObserver(() => {
-      const now = stagePane(host);
+      const now = stagePane(host, shelfWidth.current);
       const ctl = ctlRef.current;
       const changed =
         now && planned && (Math.abs(now.w - planned.w) > 8 || Math.abs(now.h - planned.h) > 8);

@@ -714,8 +714,11 @@ export function planLine(
 export interface TwoPaneOptions {
   onSelectNode?(id: string): void;
   onOpenDocs?(target: MethodDocTarget, nodeId: string): void;
-  /** The room the stage has at zoom 1 (px), asked at every step (svl-waq). Default: about a 1440 x 900 window's. */
-  pane?(): Size | null;
+  /**
+   * The room the stage has at zoom 1 (px), asked at every step (svl-waq); `shelfW` is the width of the widest
+   * shelf card (the shelf is never narrower). Default: about a 1440 x 900 window's.
+   */
+  pane?(shelfW: number): Size | null;
   /** Text width in px (tests pass a fixed one). */
   measure?: Measure;
   elk?: ELK;
@@ -1074,6 +1077,8 @@ export async function mountTwoPane(
     return ln ? { w: ln.w, h: ln.h } : { w: 60, h: 24 };
   };
   const boxSize = (id: string): BoxSize => visualSize(id);
+
+  const shelfW = Math.max(0, ...entries.map((e) => visualSize(e.node).w + CARD_PAD.l + CARD_PAD.r));
 
   const root = el(doc, 'div', 'md-twopane');
   const stageSec = el(doc, 'section', 'md-stage');
@@ -1567,7 +1572,7 @@ export async function mountTwoPane(
       };
       // svl-qol: every call of the line that has run stays; a line of one call is laid out as before
       const planOpts: StageOptions = {
-        pane: opts.pane?.() ?? null,
+        pane: opts.pane?.(shelfW) ?? null,
         nameOf: (p) => {
           const n = byId.get(p.node);
           return p.kind === 'instance' && n?.kind === 'instance'
