@@ -853,6 +853,117 @@ async function main(): Promise<void> {
       await ctx2.close();
     });
 
+    await step('changed link code can be restored after a reload', async () => {
+      await setSource(page, 'e2e_link_original = 1\n');
+      await page.getByRole('button', { name: 'Share', exact: true }).click();
+      await page.locator('.share-pop').waitFor({ timeout: 5000 });
+      const manual = page.getByRole('textbox', { name: 'Share link' });
+      const url = (await manual.count())
+        ? await manual.inputValue()
+        : await page.evaluate(() => navigator.clipboard.readText());
+      const ctx3 = await newContext();
+      await ctx3.addInitScript(
+        `if (!localStorage.getItem('machines.source.v1')) localStorage.setItem('machines.source.v1', 'e2e_own = 0\\n');`,
+      );
+      const p = await ctx3.newPage();
+      await p.goto(url);
+      await waitReady(p, LONG);
+      await p
+        .getByText(/Code from a link/)
+        .first()
+        .waitFor({ timeout: 5000 });
+      await setSource(p, 'e2e_link_changed = 2\n');
+      const stored = (key: string) => p.evaluate((k) => localStorage.getItem(k), key);
+      await p.waitForFunction(() =>
+        localStorage.getItem('machines.linkwork.list.v1')?.includes('e2e_link_changed'),
+      );
+      const code = async () => ((await p.locator('.cm-content').textContent()) ?? '').trim();
+      await p.reload();
+      await waitReady(p, LONG);
+      check(
+        (await code()) === 'e2e_own = 0',
+        `after the reload the editor holds "${await code()}"`,
+      );
+      const notice = p.getByTestId('restore-notice');
+      await notice
+        .getByRole('status')
+        .filter({ hasText: /your changes are saved/ })
+        .waitFor({ timeout: 5000 });
+      await shotBothThemes(p, '11-restore-offer');
+      // by keyboard
+      await notice.getByRole('button', { name: 'Restore' }).focus();
+      await p.keyboard.press('Enter');
+      await notice
+        .getByRole('status')
+        .filter({ hasText: /Restored/ })
+        .waitFor({ timeout: 5000 });
+      check((await code()) === 'e2e_link_changed = 2', 'Restore did not bring the code back');
+      await p.locator('.cm-content').focus();
+      await p.keyboard.press('ControlOrMeta+z');
+      check((await code()) === 'e2e_own = 0', 'undo did not bring the own code back');
+      // A second link, changed: both works are listed in the menu and survive a real reload.
+      await setSource(page, 'e2e_link_b = 1\n');
+      await page.getByRole('button', { name: 'Share', exact: true }).click();
+      await page.locator('.share-pop').waitFor({ timeout: 5000 });
+      const urlB = (await manual.count())
+        ? await manual.inputValue()
+        : await page.evaluate(() => navigator.clipboard.readText());
+      await p.goto(urlB);
+      await waitReady(p, LONG);
+      await p
+        .getByText(/Code from a link/)
+        .first()
+        .waitFor({ timeout: 5000 });
+      await setSource(p, 'e2e_link_b_changed = 3\n');
+      await p.waitForFunction(() =>
+        localStorage.getItem('machines.linkwork.list.v1')?.includes('e2e_link_b_changed'),
+      );
+      await p.reload();
+      await waitReady(p, LONG);
+      const menu = p.getByRole('button', { name: 'Menu' });
+      const items = p.getByRole('group', { name: 'Restore changed link code' });
+      await menu.click();
+      const labels = await items.getByRole('menuitem').allTextContents();
+      check(
+        labels.length === 2 &&
+          labels[0]!.startsWith('e2e_link_b_changed = 3 (') &&
+          labels[1]!.startsWith('e2e_link_changed = 2 ('),
+        `menu lists ${JSON.stringify(labels)}`,
+      );
+      await shotBothThemes(p, '12-restore-menu');
+      await items.getByRole('menuitem').first().focus();
+      await p.keyboard.press('Escape');
+      check((await items.count()) === 0, 'Escape did not close the menu');
+      check(
+        await p.evaluate(() => document.activeElement?.textContent === 'Menu'),
+        'Escape did not return focus to Menu',
+      );
+      await menu.click();
+      // by keyboard
+      await items.getByRole('menuitem', { name: /e2e_link_changed/ }).focus();
+      await p.keyboard.press('Enter');
+      check((await code()) === 'e2e_link_changed = 2', 'work A was not restored');
+      await menu.click();
+      await items.getByRole('menuitem', { name: /e2e_link_b_changed/ }).click();
+      check((await code()) === 'e2e_link_b_changed = 3', 'work B was not restored');
+      await p.reload();
+      await waitReady(p, LONG);
+      check((await code()) === 'e2e_own = 0', 'the own autosave was replaced');
+      check(
+        (await stored('machines.source.v1'))?.trim() === 'e2e_own = 0',
+        'the autosave slot changed',
+      );
+      // a refused restore returns focus to the Menu button
+      await p.evaluate(`window.__machines.setState({ running: true })`);
+      await menu.click();
+      await items.getByRole('menuitem').first().click();
+      check(
+        await p.evaluate(() => document.activeElement?.textContent === 'Menu'),
+        'a refused restore did not return focus to Menu',
+      );
+      await ctx3.close();
+    });
+
     await ctx.close();
 
     await step('edge_mpl.py: matplotlib progress and a figure', async () => {

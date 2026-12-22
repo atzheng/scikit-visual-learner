@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.stubGlobal('document', { querySelector: () => null });
   runtime.release();
   useStore.setState({ source: 'old = 1\n', origin: 'autosave', running: false });
-  useOpened.setState({ name: null, dropsOnReload: null });
+  useOpened.setState({ name: null, overLink: null });
   useFiles.setState({ files: [], notes: [] });
 });
 
@@ -67,10 +67,10 @@ describe('a file opened over link code', () => {
 
   it('keeps the reload warning through edits and runs, but not the undo hint', async () => {
     await openOverLink();
-    expect(useOpened.getState()).toEqual({ name: 'own.py', dropsOnReload: 'own.py' });
+    expect(useOpened.getState()).toEqual({ name: 'own.py', overLink: 'own.py' });
     useStore.setState({ source: 'own = 2\n' });
     useStore.setState((s) => ({ runSeq: s.runSeq + 1 }));
-    expect(useOpened.getState()).toEqual({ name: null, dropsOnReload: 'own.py' });
+    expect(useOpened.getState()).toEqual({ name: null, overLink: 'own.py' });
   });
 
   it.each(['link', 'autosave', 'starter'] as const)(
@@ -78,12 +78,12 @@ describe('a file opened over link code', () => {
     async (origin) => {
       await openOverLink();
       useStore.setState({ source: 'other = 1\n', origin });
-      expect(useOpened.getState()).toEqual({ name: null, dropsOnReload: null });
+      expect(useOpened.getState()).toEqual({ name: null, overLink: null });
     },
   );
 
   it('does not warn for a file opened over the reader’s own code', async () => {
     await openFiles([file('own.py', 'own = 1\n')]);
-    expect(useOpened.getState()).toEqual({ name: 'own.py', dropsOnReload: null });
+    expect(useOpened.getState()).toEqual({ name: 'own.py', overLink: null });
   });
 });
