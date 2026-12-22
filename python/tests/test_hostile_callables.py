@@ -15,6 +15,7 @@ import pytest
 
 from machines import runtime
 from machines.recorder import Recorder
+from machines.static import parameters_of
 
 HEAD = """\
 import functools
@@ -320,6 +321,165 @@ class C:
 """
 
 
+# -- what `inspect.signature` reads (PR #102 review) -----------------------------------------
+C_CLASS = """
+class C:
+    def __call__(self, x=0):
+        return x
+"""
+# C methods of student objects: a text signature makes `inspect` look at `__self__`
+PROGRAMS["c_methods"] = (
+    """
+import collections
+
+class Logged(dict):
+    def __getattribute__(self, name):
+        say("access", name)
+        return super().__getattribute__(name)
+
+class Items(list):
+    __class__ = prop("__class__")
+
+class Oops(Exception):
+    def __getattribute__(self, name):
+        say("oops access", name)
+        return super().__getattribute__(name)
+
+class M(type):
+    def __getattribute__(cls, name):
+        say("meta access", name)
+        return type.__getattribute__(cls, name)
+
+class Keys(dict, metaclass=M):
+    pass
+
+d = Logged(x=1)
+print(d.get("x"), d.__str__(), d.__len__())
+l = Items([3, 1])
+l.append(2)
+l.sort()
+print(len(l), l.count(1))
+e = Oops("a")
+e.add_note("note")
+print(Keys.fromkeys([1]).get(1))
+p = functools.partial(d.get, "x")
+w = functools.wraps(d.get)(lambda *a: d.get(*a))
+cached = functools.lru_cache(d.get)
+print(p(), w("x"), cached("x"))
+"""
+    + C_CLASS
+)
+PROGRAMS["init_wrapped"] = (
+    """
+class W(Noisy):
+    pass
+
+def init(self, a=1):
+    pass
+init.__wrapped__ = W()
+
+class K:
+    __init__ = init
+
+def init2(self, a=1):
+    pass
+init2.__signature__ = W()
+
+class J:
+    __init__ = init2
+
+class L:
+    @functools.wraps(W())
+    def __init__(self, a=1):
+        pass
+
+def new(cls, a=1):
+    return object.__new__(cls)
+new.__wrapped__ = W()
+
+class N:
+    __new__ = new
+
+class M(type):
+    def __call__(cls, *a):
+        return type.__call__(cls, *a)
+M.__call__.__wrapped__ = W()
+
+class P(metaclass=M):
+    pass
+
+class M2(type):
+    def __call__(cls, *a):
+        return type.__call__(cls, *a)
+M2.__call__.__signature__ = W()
+
+class Q(metaclass=M2):
+    pass
+
+K(); J(); L(2); N(); P(); Q()
+"""
+    + C_CLASS
+)
+PROGRAMS["partialmethod"] = (
+    """
+class F(Noisy):
+    def __call__(self, *a):
+        return 1
+
+class K:
+    m = functools.partialmethod(F(), 1)
+    n = functools.partialmethod(F(), self=1)
+
+class J:
+    __init__ = functools.partialmethod(F(), 1)
+
+print(K().m(2), K.m(K(), 2))
+J()
+"""
+    + C_CLASS
+)
+# `inspect` puts reprs in its error messages, and evaluates defaults named in text signatures
+PROGRAMS["signature_errors"] = (
+    """
+class M(type):
+    def __repr__(cls):
+        say("meta repr")
+        return "K"
+
+class E(Exception, metaclass=M):
+    pass
+
+class Loud:
+    def __repr__(self):
+        say("repr")
+        return "Loud"
+
+def f():
+    return 1
+
+def q():
+    return 1
+q.__wrapped__ = functools.partial(f, Loud())  # arguments that do not fit
+E()
+print(q())
+
+def g(x=1):
+    return x
+g.__text_signature__ = "(x=settings.value)"
+
+class Settings(Noisy):
+    pass
+settings = Settings()
+
+def h(x=1):
+    return x
+h.__annotate__ = lambda format: say("annotate", format) or {}
+print(g(), h())
+"""
+    + C_CLASS
+)
+
+
 def source(name: str) -> str:
     return HEAD + PROP + PROGRAMS[name] + USE
 
@@ -396,3 +556,100 @@ def test_library_callables_keep_their_names_and_parameter_labels() -> None:
     # f2py objects answer `__name__` from C, through no dict
     p = Recorder([], {"draw_builtins": True})._plan(scipy.linalg.blas.daxpy)
     assert p is not None and p.name == "function daxpy"
+
+
+ORDINARY = """
+import abc, collections, dataclasses, enum, functools, typing
+from sklearn.base import BaseEstimator, RegressorMixin
+from sklearn.linear_model import Ridge
+
+def plain(a, b=1, /, c=2, *d, e, f=3, **g): pass
+def annotated(x: int, y: "str" = "s") -> None: pass
+
+@functools.wraps(plain)
+def wrapper(*a, **k): pass
+
+@dataclasses.dataclass
+class Point:
+    x: int
+    y: int = 0
+
+class Pair(typing.NamedTuple):
+    a: int
+    b: int = 2
+
+Row = collections.namedtuple("Row", "u v")
+
+class Colour(enum.Enum):
+    RED = 1
+
+class Empty: pass
+class Oops(Exception): pass
+class Words(list): pass
+class Mapping(dict): pass
+class Init:
+    def __init__(self, a, *, b=1): pass
+    def method(self, x): pass
+    @staticmethod
+    def static(y): pass
+    @classmethod
+    def make(cls, z): pass
+    part = functools.partialmethod(method, 1)
+class Child(Init): pass
+class New:
+    def __new__(cls, n, m=0): return super().__new__(cls)
+class Partly:
+    __init__ = functools.partialmethod(Init.__init__, 1)
+class Meta(type):
+    def __new__(mcs, *a): return super().__new__(mcs, *a)
+class Registered(metaclass=Meta):
+    def __init__(self, r): pass
+class Called(type):
+    def __call__(cls, q, w=1): return q
+class UsesCall(metaclass=Called): pass
+class Abstract(abc.ABC):
+    def __init__(self, k): pass
+T = typing.TypeVar("T")
+class Box(typing.Generic[T]):
+    def __init__(self, item): pass
+class Mean(RegressorMixin, BaseEstimator):
+    def __init__(self, shift=0.0): self.shift = shift
+    def fit(self, X, y=None): return self
+class Tweaked(Ridge): pass
+
+@functools.lru_cache
+def cached(n): pass
+
+@functools.singledispatch
+def single(v, w=1): pass
+
+class Callee:
+    def __call__(self, p, q=1): pass
+
+OBJECTS = [
+    plain, annotated, wrapper, lambda x, y: x, Point, Pair, Row, Colour, Empty, Oops, Words,
+    Mapping, Init, Child, Init(1).method, Init.static, Init.make, Init(1).part, Init.part, New,
+    Partly, Registered, UsesCall, Abstract, Box, Box[int], Mean, Mean().fit, 
+    Mean().set_params, Tweaked, Tweaked().fit, cached, single, functools.partial(plain, 0, e=1),
+    functools.partial(Init, b=2), Words().append, Mapping().get, Mapping.fromkeys, Words().sort,
+    Oops().add_note, Empty().__str__, list[int], dict[str, int],
+]
+"""
+
+
+def test_ordinary_student_code_keeps_the_labels_inspect_gives() -> None:
+    import inspect
+    from annotationlib import Format
+
+    ns: dict[str, Any] = {"__name__": "__main__"}
+    exec(compile(ORDINARY, "<student>", "exec"), ns)
+    wrong = []
+    for obj in ns["OBJECTS"]:
+        try:
+            sig = inspect.signature(obj, annotation_format=Format.STRING)
+            want = [(n, p.kind) for n, p in sig.parameters.items()]
+        except ValueError:
+            want = None
+        if parameters_of(obj) != want:
+            wrong.append((obj, want, parameters_of(obj)))
+    assert wrong == []

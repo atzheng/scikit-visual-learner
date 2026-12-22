@@ -505,7 +505,7 @@ class ValueTable:
         skip_cache = (declared_module(t) or "").split(".")[0] == "pandas"
         if attrs is not None:
             for k in tuple(dict.keys(attrs)):
-                name = exact_str(k)
+                name = k if type(k) is str else exact_str(k)
                 if skip_cache and name == "_cache":
                     continue
                 names.append(id(k) if name is None else name)
@@ -524,7 +524,9 @@ class ValueTable:
     def _slot_names(t: type) -> list[str]:
         out: list[str] = []
         for c in mro_of(t):
-            sl = namespace_of(c).get("__slots__", ())
+            sl = namespace_of(c).get("__slots__")
+            if sl is None:
+                continue  # most classes: this runs on every fingerprint
             st = type(sl)
             if st is str:
                 sl = (sl,)

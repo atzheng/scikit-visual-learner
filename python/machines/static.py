@@ -12,8 +12,8 @@ Test types with `issubclass(type(obj), C)` where `C`'s metaclass is exactly `typ
 
 from __future__ import annotations
 
+import functools
 import inspect
-import sys
 import types
 import weakref
 from annotationlib import Format
@@ -29,7 +29,7 @@ __all__ = [
     "namespace_of",
     "real_subclass",
     "renames_instances",
-    "signature_of",
+    "parameters_of",
     "static_attr",
     "type_name",
     "type_qualname",
@@ -40,15 +40,7 @@ MISSING: Any = object()
 
 _TYPE = type.__dict__
 _C_DESCRIPTORS = (types.GetSetDescriptorType, types.MemberDescriptorType)
-_PLAIN = (types.FunctionType, types.BuiltinFunctionType)  # no hook of theirs can be a student's
-_C_CALLABLES = (
-    types.BuiltinFunctionType,
-    types.MethodDescriptorType,
-    types.WrapperDescriptorType,
-    types.MethodWrapperType,
-    types.ClassMethodDescriptorType,
-)
-# what `inspect.signature` reads from a class and, through attribute lookup, its metaclass
+# hooks of a metaclass that looking anything up on its classes may run
 _META_HOOKS = (
     "__getattr__",
     "__getattribute__",
@@ -62,7 +54,6 @@ _META_HOOKS = (
     "__mro__",
     "__dict__",
 )
-_CHAIN_MAX = 8
 
 
 # `type`'s own getters, bound once: they are read on every recorded call
@@ -98,6 +89,11 @@ def written_by_student(cls: type) -> bool:
     if module is None:  # a C type may hold a descriptor there (cython's function types)
         return not issubclass(type(namespace_of(cls).get("__module__")), _C_DESCRIPTORS)
     return module == "__main__"
+
+
+def _students(cls: type) -> list[type]:
+    """The classes in an MRO that a student may have written."""
+    return [k for k in mro_of(cls) if written_by_student(k)]
 
 
 def _library_object(t: type) -> bool:
@@ -143,12 +139,25 @@ def instance_dict(obj: Any) -> dict[str, Any] | None:
     return None
 
 
+def _builtin_qualname(fn: types.BuiltinFunctionType) -> str:
+    """CPython's own rule, which would ask a class for `__qualname__` through its metaclass."""
+    owner = fn.__self__
+    if owner is None:
+        return fn.__qualname__  # a function, or a C static method: no lookup on a student's
+    if issubclass(type(owner), types.ModuleType):
+        return fn.__name__
+    cls = owner if issubclass(type(owner), type) else type(owner)
+    return f"{type_qualname(cls)}.{fn.__name__}"
+
+
 def static_attr(obj: Any, name: str) -> Any:
     """What `obj.name` holds, or MISSING when reading it would take running code to find out."""
     t = type(obj)
     while t is types.MethodType:  # a bound method forwards reads to its function
         obj = obj.__func__
         t = type(obj)
+    if t is types.BuiltinFunctionType and name == "__qualname__":
+        return _builtin_qualname(obj)
     if t is types.FunctionType or t is types.BuiltinFunctionType:
         return getattr(obj, name, MISSING)
     if t is types.GenericAlias:
@@ -201,92 +210,270 @@ def renames_instances(meta: type) -> bool:
     )
 
 
-# -- signatures ------------------------------------------------------------------------------
+# -- parameters ------------------------------------------------------------------------------
+#
+# `inspect.signature` reads far more than the callable: `__wrapped__`, `__signature__` and
+# `__partialmethod__` of every link, `__text_signature__` (whose defaults it evaluates),
+# annotations, `isinstance` tests of `__self__`, metaclass and class attributes, and the `repr`
+# of whatever it cannot read, for its error message. So the walk is repeated here in its order
+# with static reads, and `inspect` is handed only what is a library's in every one of those
+# respects. Only names and kinds are wanted, which a student function's code object holds.
+
+Parameters = list[tuple[str, Any]]
+_P = inspect.Parameter
+_UNREADABLE: Any = object()  # there, or possibly there, but only running code would tell
+_DEPTH_MAX = 12
+_COURSE = frozenset({"numpy", "pandas", "scipy", "sklearn", "matplotlib"})
+_DESCRIPTORS = (
+    types.MethodDescriptorType,
+    types.WrapperDescriptorType,
+    types.ClassMethodDescriptorType,
+)
+_C_CALLABLES = (types.BuiltinFunctionType, types.MethodWrapperType, *_DESCRIPTORS)
 
 
-def _students(cls: type) -> list[type]:
-    """The classes in an MRO that a student may have written."""
-    return [k for k in mro_of(cls) if written_by_student(k)]
-
-
-def _inert(value: Any) -> bool:
-    """A `__signature__` or `__text_signature__` that `inspect` can take as it is."""
-    t = type(value)
-    return t is type(None) or t is str or t is inspect.Signature
-
-
-def _readable(obj: Any) -> bool:
-    """Can `inspect.signature` look at this one link of a callable without running student code?"""
-    t = type(obj)
-    if t is types.MethodType or t is types.FunctionType:
-        attrs = obj.__dict__ if t is types.FunctionType else {}
-        return "__signature__" not in attrs or _inert(attrs["__signature__"])
-    if issubclass(t, _C_CALLABLES):
-        return True
-    if issubclass(t, type):
-        for meta in _students(t):
-            ns = namespace_of(meta)
-            if any(h in ns for h in _META_HOOKS):
-                return False
-            if "__call__" in ns and type(ns["__call__"]) is not types.FunctionType:
-                return False
-        for klass in _students(obj):
-            ns = namespace_of(klass)
-            if "__wrapped__" in ns:
-                return False
-            for name in ("__signature__", "__text_signature__"):
-                if name in ns and not _inert(ns[name]):
-                    return False
-            for name in ("__new__", "__init__"):
-                if name in ns:
-                    fn = ns[name]
-                    if type(fn) is staticmethod:
-                        fn = fn.__func__
-                    if not issubclass(type(fn), (*_PLAIN, types.WrapperDescriptorType)):
-                        return False
-        return True
-    # an instance: every lookup on a student's can run their code
-    if _students(t) or _students(type(t)):
-        return False
-    attrs = instance_dict(obj)
-    return attrs is None or _inert(dict.get(attrs, "__signature__"))
-
-
-def _signature_target(fn: Any) -> Any:
-    """What to hand `inspect.signature` for `fn`, or MISSING if it cannot be read safely.
-
-    `inspect` follows `__wrapped__`, a method's function and a partial's function, so each of
-    those must be readable too. A student's wrapper object around something readable is skipped:
-    `inspect` would have taken the wrapped signature anyway.
-    """
-    start = link = fn
-    bound = False  # past a method or partial, skipping a link would shift the parameters
-    for _ in range(_CHAIN_MAX):
-        t = type(link)
-        functools = sys.modules.get("functools")
-        if not _readable(link):
-            link = static_attr(link, "__wrapped__")
-            if bound or link is MISSING:
-                return MISSING
-            start = link
-        elif t is types.MethodType:
-            bound, link = True, link.__func__
-        elif functools is not None and t is functools.partial:
-            bound, link = True, link.func
-        else:
-            link = static_attr(link, "__wrapped__")
-            if link is MISSING:
-                return start
-    return MISSING
-
-
-def signature_of(fn: Any) -> inspect.Signature | None:
-    """`inspect.signature(fn)` where that runs no student code, else None."""
-    target = _signature_target(fn)
-    if target is MISSING:
-        return None
+def parameters_of(fn: Any) -> Parameters | None:
+    """(name, kind) of each parameter, as `inspect.signature(fn)` lists them, or None."""
     try:
-        # annotations are lazy: asking for their values would evaluate the student's
-        return inspect.signature(target, annotation_format=Format.STRING)
+        return _parameters(fn, 0)
     except Exception:
         return None
+
+
+def _inspected(obj: Any) -> Parameters:
+    # annotations are lazy: asking for their values would evaluate them
+    sig = inspect.signature(obj, annotation_format=Format.STRING)
+    return _listed(sig)
+
+
+def _listed(sig: inspect.Signature) -> Parameters:
+    return [(n, q.kind) for n, q in sig.parameters.items()]
+
+
+def _lookup(obj: Any, name: str) -> Any:
+    """`static_attr`, telling an absent attribute from one that cannot be read."""
+    value = static_attr(obj, name)
+    if value is MISSING and not _library_object(type(obj)):
+        if _class_attr(type(obj), name) is not MISSING:
+            return _UNREADABLE
+    return value
+
+
+def _drop_first(params: Parameters | None) -> Parameters | None:
+    """The parameters of a function, bound."""
+    if not params or params[0][1] in (_P.VAR_KEYWORD, _P.KEYWORD_ONLY):
+        return None
+    return params if params[0][1] is _P.VAR_POSITIONAL else params[1:]
+
+
+def _from_code(code: types.CodeType) -> Parameters:
+    names, pos, total = code.co_varnames, code.co_posonlyargcount, code.co_argcount
+    kwonly = code.co_kwonlyargcount
+    out = [
+        (n, _P.POSITIONAL_ONLY if i < pos else _P.POSITIONAL_OR_KEYWORD)
+        for i, n in enumerate(names[:total])
+    ]
+    rest = total + kwonly
+    if code.co_flags & inspect.CO_VARARGS:
+        out.append((names[rest], _P.VAR_POSITIONAL))
+        rest += 1
+    out.extend((n, _P.KEYWORD_ONLY) for n in names[total : total + kwonly])
+    if code.co_flags & inspect.CO_VARKEYWORDS:
+        out.append((names[rest], _P.VAR_KEYWORD))
+    return out
+
+
+def _apply_partial(
+    params: Parameters | None, args: Any, keywords: Any, extra: tuple[Any, ...] = ()
+) -> inspect.Signature | None:
+    """What `partial` leaves of `params` (`inspect`'s own rules)."""
+    if params is None or type(args) is not tuple or type(keywords) is not dict:
+        return None
+    sig = inspect.Signature([_P(n, kind) for n, kind in params])
+    # checked first: on a misfit `inspect` would print the arguments into its error
+    sig.bind_partial(*extra, *args, **keywords)
+    applied = types.SimpleNamespace(args=args, keywords=keywords)
+    return inspect._signature_get_partial(sig, applied, extra)  # type: ignore[attr-defined]
+
+
+def _partialmethod(pm: Any, depth: int) -> Parameters | None:
+    """An unbound `partialmethod`: its function's parameters, the first one kept."""
+    wrapped = _parameters(static_attr(pm, "func"), depth + 1)
+    args = static_attr(pm, "args")
+    sig = _apply_partial(wrapped, args, static_attr(pm, "keywords"), (None,))
+    if sig is None or not wrapped:
+        return None
+    params = _listed(sig)
+    if wrapped[0][1] is _P.VAR_POSITIONAL:
+        return params
+    name, kind = wrapped[0]
+    if any(a is functools.Placeholder for a in args):
+        kind = _P.POSITIONAL_ONLY
+    return [(name, kind), *params]
+
+
+def _parameters(obj: Any, depth: int) -> Parameters | None:
+    if depth > _DEPTH_MAX or obj is MISSING or obj is _UNREADABLE:
+        return None
+    t = type(obj)
+    if t is types.MethodType:
+        return _drop_first(_parameters(obj.__func__, depth + 1))
+    if issubclass(t, types.GenericAlias):
+        # it takes anything itself, but forwards every read to its origin
+        origin = obj.__origin__
+        if issubclass(type(origin), type) and _library_class(origin):
+            return _inspected(obj)
+        return [("args", _P.VAR_POSITIONAL), ("kwargs", _P.VAR_KEYWORD)]
+    if issubclass(t, type):
+        return _class_parameters(obj, depth)
+    if issubclass(t, functools.partialmethod):
+        return _partialmethod(obj, depth)  # as found in a class's namespace
+    if issubclass(t, _C_CALLABLES):
+        return _c_parameters(obj, t)
+
+    wrapped, given = _lookup(obj, "__wrapped__"), _lookup(obj, "__signature__")
+    if wrapped is not MISSING and given is MISSING:
+        return _parameters(wrapped, depth + 1)
+    if given is not MISSING and given is not None:
+        return _listed(given) if type(given) is inspect.Signature else None
+    pm = _lookup(obj, "__partialmethod__")
+    if pm is _UNREADABLE:
+        return None
+    if issubclass(type(pm), functools.partialmethod):
+        return _partialmethod(pm, depth)
+    if issubclass(t, functools.partial):
+        func = _parameters(static_attr(obj, "func"), depth + 1)
+        sig = _apply_partial(func, static_attr(obj, "args"), static_attr(obj, "keywords"))
+        return None if sig is None else _listed(sig)
+    if t is types.FunctionType:
+        code = obj.__code__
+        # a library may describe itself in text; a student's text would be evaluated
+        if code.co_filename != "<student>" and "__text_signature__" in obj.__dict__:
+            return _inspected(obj)
+        return _from_code(code)
+    if _library_object(t) or _course_library(t):
+        return _inspected(obj)
+    call = _class_attr(t, "__call__")  # an instance of a student's class
+    if type(call) is not types.FunctionType:
+        return None
+    return _drop_first(_parameters(call, depth + 1))
+
+
+def _course_library(t: type) -> bool:
+    """A class of the libraries courses use. Some of their `__getattr__`s answer any name
+    (`DataFrameGroupBy.plot`), and `inspect` is left to judge those as it always did."""
+    module = declared_module(t)
+    return module is not None and module.partition(".")[0] in _COURSE and not _students(t)
+
+
+def _library_self(owner: Any) -> bool:
+    """May `inspect` test what a C method is bound to (`isinstance` reads `__class__`)?"""
+    t = type(owner)
+    if owner is None or issubclass(t, types.ModuleType):
+        return True
+    if issubclass(t, type):
+        return not _students(owner) and not _students(t)
+    return _library_object(t)
+
+
+def _c_parameters(fn: Any, t: type) -> Parameters | None:
+    # an unbound descriptor has no `__self__`; on a builtin it is a plain C member
+    owner = None if issubclass(t, _DESCRIPTORS) else fn.__self__
+    if _library_self(owner):
+        return _inspected(fn)
+    # bound to a student's object: read the same method off the class that defines it in C
+    name = fn.__name__
+    if t is types.MethodWrapperType:
+        classes: tuple[type, ...] = (fn.__objclass__,)
+    elif issubclass(type(owner), type):
+        classes = (*mro_of(owner), *mro_of(type(owner)))  # a classmethod, or type's own
+    else:
+        classes = mro_of(type(owner))
+    for klass in classes:
+        found = namespace_of(klass).get(name)
+        if issubclass(type(found), _DESCRIPTORS):
+            return _drop_first(_inspected(found))
+    return None
+
+
+def _student_function(value: Any) -> bool:
+    if type(value) is staticmethod or type(value) is classmethod:
+        value = value.__func__
+    return type(value) is types.FunctionType and value.__code__.co_filename == "<student>"
+
+
+def _library_class(cls: type) -> bool:
+    """Is all that `inspect` reads of this class, and of its metaclass, a library's?"""
+    for klass in (*mro_of(cls), *mro_of(type(cls))):
+        if klass is object or klass is type:
+            continue
+        if written_by_student(klass):
+            return False
+        ns = namespace_of(klass)
+        # a student may have patched a library class
+        if any(_student_function(ns.get(n)) for n in ("__init__", "__new__", "__call__")):
+            return False
+    return True
+
+
+def _defined(value: Any) -> Any:
+    """`inspect`'s "user-defined method": the Python-level one behind a class entry, or None."""
+    if type(value) is staticmethod or type(value) is classmethod:
+        value = value.__func__
+    return None if value is MISSING or issubclass(type(value), _C_CALLABLES) else value
+
+
+def _meta_signature(meta: type, cls: type) -> inspect.Signature | None:
+    """A library metaclass may compute one (`Enum`'s does); the student's are excluded by now."""
+    for klass in mro_of(meta):
+        if klass is not type and klass is not object and "__signature__" in namespace_of(klass):
+            descr = namespace_of(klass)["__signature__"]
+            get = _class_attr(type(descr), "__get__")
+            given = descr if get is MISSING else descr.__get__(cls, meta)
+            return given if type(given) is inspect.Signature else None
+    return None
+
+
+def _class_parameters(cls: type, depth: int) -> Parameters | None:
+    if _library_class(cls):
+        return _inspected(cls)
+    meta = type(cls)
+    for klass in _students(meta):
+        ns = namespace_of(klass)
+        # every class body holds `__module__` and `__qualname__` strings
+        if any(hook in ns and type(ns[hook]) is not str for hook in _META_HOOKS):
+            return None
+    given = _meta_signature(meta, cls)
+    if given is not None:
+        return _listed(given)
+    for klass in mro_of(cls):
+        ns = namespace_of(klass)
+        if "__signature__" in ns:
+            given = ns["__signature__"]
+            if type(given) is inspect.Signature:
+                return _listed(given)
+            if given is not None:
+                return None
+            break
+    for klass in mro_of(meta):
+        if klass is not type and klass is not object and "__call__" in namespace_of(klass):
+            call = _defined(namespace_of(klass)["__call__"])
+            if call is None:
+                break
+            return _drop_first(_parameters(call, depth + 1))
+
+    new, init = _defined(_class_attr(cls, "__new__")), _defined(_class_attr(cls, "__init__"))
+    for klass in mro_of(cls):
+        ns = namespace_of(klass)
+        if new is not None and "__new__" in ns:
+            return _drop_first(_parameters(new, depth + 1))
+        if init is not None and "__init__" in ns:
+            # a `partialmethod` here takes `self` as an unbound one does
+            return _drop_first(_parameters(init, depth + 1))
+
+    for klass in mro_of(cls)[:-1]:
+        # a student's `__text_signature__` comes from a docstring and would be evaluated
+        if not written_by_student(klass) and _TYPE["__text_signature__"].__get__(klass):
+            return _inspected(klass)
+    plain = all(_class_attr(cls, n) is namespace_of(object)[n] for n in ("__init__", "__new__"))
+    return [] if plain else None

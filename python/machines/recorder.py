@@ -36,8 +36,8 @@ from .static import (
     declared_module,
     exact_str,
     instance_dict,
+    parameters_of,
     real_subclass,
-    signature_of,
     static_attr,
     type_name,
     type_qualname,
@@ -457,9 +457,7 @@ class Recorder:
     def _params(self, plan: _Plan, fn: Any) -> list[tuple[str, Any]] | None:
         if not plan.sig_done:
             plan.sig_done = True
-            sig = signature_of(fn)
-            if sig is not None:
-                plan.params = [(n, p.kind) for n, p in sig.parameters.items()]
+            plan.params = parameters_of(fn)
         return plan.params
 
     # -- hook entry points --------------------------------------------------------------------
