@@ -1363,6 +1363,9 @@ export interface SetStepOptions {
   fit?: () => void;
 }
 
+/** How far outside the focus ring the cursor's ring is drawn (px). */
+const CURSOR_GAP = 4.5;
+
 /** Animation length in ms. */
 export const MOVE_MS = 325;
 /** z-index of a card in flight: above the stage, the shelf, other cards and the wires. */
@@ -1504,6 +1507,12 @@ export interface TwoPaneController {
   /** Show step `step` (clamped; NaN is 0). Snaps unless `opts.animate`. A running animation is finished first. */
   setStep(step: number, opts?: SetStepOptions): void;
   readonly step: number;
+  /**
+   * Mark the box of a graph node (the call under the editor cursor) with `md-cursor` and a ring of its own (the focus ring
+   * stays free); null clears. Its box on
+   * the stage, else in a shelf card; nothing when neither is drawn. Kept across steps. Never scrolls or focuses.
+   */
+  hover(node: string | null): void;
   /** Every card that exists so far, with where it is and its two rectangles. */
   cards(): CardInfo[];
   /** The stable element of a card, by key. */
@@ -1848,6 +1857,7 @@ export async function mountTwoPane(
   // the call boxes drawn as cards of their own (not the methods inside an owner's card), by card, with their rect
   let boxCards = new Map<Card, Rect>();
   let lineNow: LineStageModel | null = null;
+  let hovered: string | null = null;
   let onStage = new Map<string, { card: Card | null; item: PlanItem }>();
   let destroyed = false;
 
@@ -2048,6 +2058,48 @@ export async function mountTwoPane(
     const r = e.getBoundingClientRect();
     return r.width > 0 || r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
   };
+
+  /** See `TwoPaneController.hover`. */
+  function applyHover(): void {
+    for (const r of root.querySelectorAll('.md-cursor-ring')) r.remove();
+    for (const g of root.querySelectorAll('.md-node.md-cursor')) g.classList.remove('md-cursor');
+    const id = hovered;
+    if (id === null) return;
+    const shown = (region: Element): Element[] =>
+      [...region.querySelectorAll('.md-node')].filter(
+        (g) => g.getAttribute('data-node') === id && !g.closest('[hidden], .md-hidden'),
+      );
+    let found = shown(canvas);
+    // a call drawn as its function's or class's own card (svl-u3v) has no box of its own
+    const pc = plan?.calls?.find((c) => c.node === id);
+    const asCallee = pc
+      ? pc.calleeBox === true
+      : plan?.calleeBox === true && currentStage()?.node === id;
+    if (found.length === 0 && asCallee)
+      for (const [key, v] of onStage) {
+        if (v.item.participant.role !== 'callee') continue;
+        if (pc && v.item.call !== undefined && v.item.call !== pc.call) continue;
+        const wrap = v.card?.wrap ?? chipEls.get(key);
+        const g = wrap ? focusOf(wrap) : null;
+        if (g) found = [g];
+      }
+    if (found.length === 0) found = shown(shelf);
+    for (const g of found) {
+      g.classList.add('md-cursor');
+      const focus = g.querySelector(':scope > .md-focus-ring');
+      if (!focus) continue;
+      // outside the focus ring, so that both show
+      const ring = focus.cloneNode() as Element;
+      ring.setAttribute('class', 'md-cursor-ring');
+      const grow = (name: string, by: number): void =>
+        ring.setAttribute(name, String(Number(ring.getAttribute(name)) + by));
+      grow('x', -CURSOR_GAP);
+      grow('y', -CURSOR_GAP);
+      grow('width', 2 * CURSOR_GAP);
+      grow('height', 2 * CURSOR_GAP);
+      g.append(ring);
+    }
+  }
 
   function setStep(step: number, sopts: SetStepOptions = {}): void {
     if (destroyed) return;
@@ -2334,6 +2386,7 @@ export async function mountTwoPane(
         );
     }
     rove();
+    applyHover();
     // the host zooms the stage to this step's plan now, so the landing places measured below are final
     sopts.fit?.();
     if (before) flyCards(before, oldWires, left, keptIds);
@@ -3055,6 +3108,10 @@ export async function mountTwoPane(
 
   const controller: TwoPaneController = {
     setStep,
+    hover(node) {
+      hovered = node;
+      applyHover();
+    },
     get step() {
       return current;
     },
