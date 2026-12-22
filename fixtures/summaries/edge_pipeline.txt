@@ -1,0 +1,17 @@
+0 (event -1): Before the program runs.
+1 (event 0): Imported pandas as pd.
+2 (event 1): Imported Pipeline from sklearn.pipeline.
+3 (event 2): Imported StandardScaler from sklearn.preprocessing.
+4 (event 3): Imported SVC from sklearn.svm.
+5 (event 4): Called pd.read_csv("listings.csv") from pandas. It created a new DataFrame (500 × 7).
+6 (event 5): Called pd.read_csv("listings.csv").dropna(). It created a new DataFrame (471 × 7). We named it df.
+7 (event 6): Computed df[["beds", "baths", "sqft"]], a DataFrame (471 × 3). We named it X.
+8 (event 7): Computed df["price"], a Series of float64 (471).
+9 (event 8): Called df["price"].median(). It returned a float64 (162.34).
+10 (event 9): Computed df["price"] > df["price"].median(), a Series of bool (471). We named it y.
+11 (event 10): Called StandardScaler() from sklearn.preprocessing. It created a new StandardScaler object.
+12 (event 11): Called SVC() from sklearn.svm. It created a new SVC object.
+13 (event 12): Computed [("scaler", StandardScaler()), ("svc", SVC())], a list (2 items).
+14 (event 13): Called Pipeline([("scaler", StandardScaler()), ("svc", SVC())]) from sklearn.pipeline. It created a new Pipeline object. We named it pipe.
+15 (event 14): Called pipe.fit(X, y). It changed 1 attribute of pipe: steps. It returned pipe itself.
+16 (event 15): Called pipe.score(X, y). It returned a float (0.6687898089171974).

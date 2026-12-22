@@ -861,3 +861,13 @@ g[data-doc-attr]:focus-visible > .md-docs-btn {
   outline: 2px solid var(--md-focus);
   outline-offset: 2px;
 }
+/* svl-waq: a temporary's card says it on two lines */
+.md-chipcard {
+  flex-direction: column;
+  line-height: 14px;
+}
+/* svl-waq: the wires of earlier calls of the line: kept, in the muted colour */
+.md-stage-wires .md-past-wire .md-wire {
+  stroke: var(--md-text-muted);
+  stroke-width: 1;
+}

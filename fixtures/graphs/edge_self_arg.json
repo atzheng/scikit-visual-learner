@@ -1,0 +1,782 @@
+{
+  "nodes": [
+    {
+      "id": "m:65f47k.0.j7c76b",
+      "kind": "import",
+      "parent": null,
+      "order": 300000,
+      "name": "np",
+      "source": "numpy",
+      "site": 16,
+      "executions": [
+        {
+          "i": 0,
+          "ret": 0,
+          "inputs": {},
+          "outputs": {},
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "m:6w14qy.0.lg6rbl",
+      "kind": "import",
+      "parent": null,
+      "order": 400000,
+      "name": "pd",
+      "source": "pandas",
+      "site": 17,
+      "executions": [
+        {
+          "i": 1,
+          "ret": 1,
+          "inputs": {},
+          "outputs": {},
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "n:s6cl14.0",
+      "kind": "call",
+      "mergeKey": "s0",
+      "name": "DataFrame",
+      "module": "pandas",
+      "parent": null,
+      "order": 600005,
+      "executions": [
+        {
+          "i": 2,
+          "ret": 2,
+          "inputs": {},
+          "outputs": {
+            "out:0": "v1.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false,
+          "callee": "m:6w14qy.0.lg6rbl"
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:data",
+          "param": "data",
+          "typeLabel": "",
+          "nameLabel": null,
+          "constText": "data = {\"a\": [1, 2, 3]}"
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": "df"
+        }
+      ],
+      "student": false,
+      "importedFrom": "pandas"
+    },
+    {
+      "id": "i:s6cl14.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 600005,
+      "className": "DF",
+      "varName": "df",
+      "createdAt": 2,
+      "createdBy": "n:s6cl14.0",
+      "params": [
+        {
+          "name": "data",
+          "text": "{\"a\": [1, 2, 3]}"
+        }
+      ],
+      "versions": [
+        {
+          "i": 2,
+          "token": "v1.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "n:m17er0a3@i:s6cl14.0",
+      "kind": "call",
+      "mergeKey": "s2",
+      "name": "DataFrame.add",
+      "module": "pandas",
+      "parent": "i:s6cl14.0",
+      "order": 700008,
+      "executions": [
+        {
+          "i": 3,
+          "ret": 3,
+          "inputs": {
+            "in:other": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v2.0"
+          },
+          "count": 1,
+          "owner": "v1.0",
+          "error": null,
+          "interrupted": false
+        },
+        {
+          "i": 9,
+          "ret": 9,
+          "inputs": {
+            "in:other": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v6.0"
+          },
+          "count": 2,
+          "owner": "v1.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:other",
+          "param": "other",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "i:4a8fgl.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 700008,
+      "className": "DF",
+      "varName": "total",
+      "createdAt": 3,
+      "createdBy": "n:m17er0a3@i:s6cl14.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 3,
+          "token": "v2.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "x:1uhtww7.0",
+      "kind": "expr",
+      "parent": null,
+      "order": 800000,
+      "text": "df[\"a\"]",
+      "executions": [
+        {
+          "i": 4,
+          "ret": 4,
+          "inputs": {
+            "in:df": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v3.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "i:1uhtww7.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 800000,
+      "className": "Series",
+      "varName": "s",
+      "createdAt": 4,
+      "createdBy": "x:1uhtww7.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 4,
+          "token": "v3.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "n:mluioiw@i:1uhtww7.0",
+      "kind": "call",
+      "mergeKey": "s5",
+      "name": "Series.corr",
+      "module": "pandas",
+      "parent": "i:1uhtww7.0",
+      "order": 900004,
+      "executions": [
+        {
+          "i": 5,
+          "ret": 5,
+          "inputs": {
+            "in:other": "v3.0"
+          },
+          "outputs": {
+            "out:0": "s0"
+          },
+          "count": 1,
+          "owner": "v3.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:other",
+          "param": "other",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "float64",
+          "nameLabel": "c"
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "n:1o8scqb.0",
+      "kind": "call",
+      "mergeKey": "s7",
+      "name": "arange",
+      "module": "numpy",
+      "parent": null,
+      "order": 1000004,
+      "executions": [
+        {
+          "i": 6,
+          "ret": 6,
+          "inputs": {},
+          "outputs": {
+            "out:0": "v4.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false,
+          "callee": "m:65f47k.0.j7c76b"
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:start_or_stop",
+          "param": "start_or_stop",
+          "typeLabel": "",
+          "nameLabel": null,
+          "constText": "start_or_stop = 3"
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": "a"
+        }
+      ],
+      "student": false,
+      "importedFrom": "numpy"
+    },
+    {
+      "id": "i:1o8scqb.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1000004,
+      "className": "array",
+      "varName": "a",
+      "createdAt": 6,
+      "createdBy": "n:1o8scqb.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 6,
+          "token": "v4.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "n:mod0w8d@i:1o8scqb.0",
+      "kind": "call",
+      "mergeKey": "s9",
+      "name": "ndarray.dot",
+      "module": "numpy",
+      "parent": "i:1o8scqb.0",
+      "order": 1100004,
+      "executions": [
+        {
+          "i": 7,
+          "ret": 7,
+          "inputs": {
+            "in:other": "v4.0"
+          },
+          "outputs": {
+            "out:0": "s1"
+          },
+          "count": 1,
+          "owner": "v4.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:other",
+          "param": "other",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "int64",
+          "nameLabel": "d"
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "n:m106epdg@i:s6cl14.0",
+      "kind": "call",
+      "mergeKey": "s11",
+      "name": "DataFrame.merge",
+      "module": "pandas",
+      "parent": "i:s6cl14.0",
+      "order": 1200004,
+      "executions": [
+        {
+          "i": 8,
+          "ret": 8,
+          "inputs": {
+            "in:right": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v5.0"
+          },
+          "count": 1,
+          "owner": "v1.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:right",
+          "param": "right",
+          "typeLabel": "",
+          "nameLabel": null
+        },
+        {
+          "id": "in:on",
+          "param": "on",
+          "typeLabel": "",
+          "nameLabel": null,
+          "constText": "on = \"a\""
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": "m"
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "i:v1k68h.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1200004,
+      "className": "DF",
+      "varName": "m",
+      "createdAt": 8,
+      "createdBy": "n:m106epdg@i:s6cl14.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 8,
+          "token": "v5.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "n:m17er0a3@i:4a8fgl.1",
+      "kind": "call",
+      "mergeKey": "s14",
+      "name": "DataFrame.add",
+      "module": "pandas",
+      "parent": null,
+      "order": 1300008,
+      "executions": [
+        {
+          "i": 10,
+          "ret": 10,
+          "inputs": {
+            "in:self": "v6.0",
+            "in:other": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v7.0"
+          },
+          "count": 1,
+          "owner": "v6.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:self",
+          "param": "self",
+          "typeLabel": "",
+          "nameLabel": null
+        },
+        {
+          "id": "in:other",
+          "param": "other",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": "twice"
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "i:1nyj11x.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1300008,
+      "className": "DF",
+      "varName": "twice",
+      "createdAt": 10,
+      "createdBy": "n:m17er0a3@i:4a8fgl.1",
+      "params": [],
+      "versions": [
+        {
+          "i": 10,
+          "token": "v7.0",
+          "kind": "new"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e:i:s6cl14.0.>n:m17er0a3@i:s6cl14.0.in:other",
+      "from": {
+        "node": "i:s6cl14.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:m17er0a3@i:s6cl14.0",
+        "port": "in:other"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 3,
+          "token": "v1.0"
+        },
+        {
+          "i": 9,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:1uhtww7.0.>n:mluioiw@i:1uhtww7.0.in:other",
+      "from": {
+        "node": "i:1uhtww7.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:mluioiw@i:1uhtww7.0",
+        "port": "in:other"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 5,
+          "token": "v3.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:1o8scqb.0.>n:mod0w8d@i:1o8scqb.0.in:other",
+      "from": {
+        "node": "i:1o8scqb.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:mod0w8d@i:1o8scqb.0",
+        "port": "in:other"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 7,
+          "token": "v4.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:s6cl14.0.>n:m106epdg@i:s6cl14.0.in:right",
+      "from": {
+        "node": "i:s6cl14.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:m106epdg@i:s6cl14.0",
+        "port": "in:right"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 8,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "f:i:4a8fgl.1",
+      "from": {
+        "node": "n:m17er0a3@i:s6cl14.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "n:m17er0a3@i:4a8fgl.1",
+        "port": "in:self"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 10,
+          "token": "v6.0"
+        }
+      ],
+      "nameLabel": null,
+      "chip": {
+        "node": "i:4a8fgl.1",
+        "token": "v6.0",
+        "type": "DF",
+        "shape": [
+          3,
+          1
+        ]
+      }
+    },
+    {
+      "id": "e:i:s6cl14.0.>n:m17er0a3@i:4a8fgl.1.in:other",
+      "from": {
+        "node": "i:s6cl14.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:m17er0a3@i:4a8fgl.1",
+        "port": "in:other"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 10,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:s6cl14.0.>x:1uhtww7.0.",
+      "from": {
+        "node": "i:s6cl14.0",
+        "port": null
+      },
+      "to": {
+        "node": "x:1uhtww7.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 4,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:s6cl14.0.out:0>i:s6cl14.0.",
+      "from": {
+        "node": "n:s6cl14.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:s6cl14.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 2,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:m17er0a3@i:s6cl14.0.out:0>i:4a8fgl.0.",
+      "from": {
+        "node": "n:m17er0a3@i:s6cl14.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:4a8fgl.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 3,
+          "token": "v2.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:x:1uhtww7.0.>i:1uhtww7.0.",
+      "from": {
+        "node": "x:1uhtww7.0",
+        "port": null
+      },
+      "to": {
+        "node": "i:1uhtww7.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 4,
+          "token": "v3.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:1o8scqb.0.out:0>i:1o8scqb.0.",
+      "from": {
+        "node": "n:1o8scqb.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:1o8scqb.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 6,
+          "token": "v4.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:m106epdg@i:s6cl14.0.out:0>i:v1k68h.0.",
+      "from": {
+        "node": "n:m106epdg@i:s6cl14.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:v1k68h.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 8,
+          "token": "v5.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:m17er0a3@i:4a8fgl.1.out:0>i:1nyj11x.0.",
+      "from": {
+        "node": "n:m17er0a3@i:4a8fgl.1",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:1nyj11x.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 10,
+          "token": "v7.0"
+        }
+      ],
+      "nameLabel": null
+    }
+  ],
+  "steps": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "folded": 1
+}

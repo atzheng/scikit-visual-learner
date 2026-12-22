@@ -30,6 +30,32 @@ const MIN_STAGE_SCALE = 0.6;
 const STAGE_RESERVE = 150;
 const CUE_SLACK = 24;
 const ANIMATION_SETTLE_MS = 400;
+const WIDE = 800;
+/** The stage's part of a wide pane (diagram.css: 5 to 2). */
+const STAGE_SHARE = 5 / 7;
+/** The shelf's padding, border and gutter around its widest card, and the gap to the stage. */
+const SHELF_PAD = 48;
+/** What the stage holds around its drawing: padding and the scroll bar's gutter; the summary and the line note. */
+const STAGE_PAD_W = 26;
+const STAGE_PAD_H = 90;
+
+/**
+ * The room the stage has at zoom 1, for the planner (svl-waq): from the pane, not from the stage as it is now, so
+ * it does not change with the step (the summary wraps) or with the drawing itself. `WIDE` is the container query
+ * of diagram.css: side by side, the stage gets `STAGE_SHARE`.
+ */
+function stagePane(host: HTMLElement, shelf: number): { w: number; h: number } | null {
+  const w = host.clientWidth - 16;
+  const h = host.clientHeight - 16;
+  if (w <= 0 || h <= 0) return null;
+  // the shelf is never narrower than its widest card (`fitStage`), so the stage gets the rest
+  return w >= WIDE
+    ? {
+        w: Math.min(Math.round(w * STAGE_SHARE), w - shelf - SHELF_PAD) - STAGE_PAD_W,
+        h: h - STAGE_PAD_H,
+      }
+    : { w: w - STAGE_PAD_W, h: h - STAGE_RESERVE - STAGE_PAD_H };
+}
 
 /**
  * The two-pane view: the object shelf and the current-line stage (`mountTwoPane`). The renderer takes a fixed
@@ -55,6 +81,7 @@ export function TwoPaneView({
   const pending = useRef<{ model: GraphModel; log: EventLog } | null>(null);
   const applied = useRef<{ mounted: unknown; step: number } | null>(null);
   const scale = useRef(1);
+  const shelfWidth = useRef(0);
   const latest = useRef({ onHoverEdge, onClickEdge });
   latest.current = { onHoverEdge, onClickEdge };
   const { openDocs, docsPanel } = useDocs();
@@ -91,6 +118,10 @@ export function TwoPaneView({
         onSelectNode: (id) => useStore.getState().selectNode(id),
         onOpenDocs: (t, nodeId) => openDocsRef.current(t, nodeId),
         elk: elkRef.current,
+        pane: (shelfW) => {
+          shelfWidth.current = shelfW;
+          return stagePane(host, shelfW);
+        },
       }).then(
         (ctl) => {
           if (cancelled) {
@@ -190,8 +221,11 @@ export function TwoPaneView({
           sec.scrollLeft;
         const top = base + f.y * k;
         const bottom = base + (f.y + f.h) * k;
-        const left = baseX + f.x * k;
-        const right = baseX + (f.x + f.w) * k;
+        // too wide with its cards: the call's own box is what must be seen
+        const box = ctl.plan?.calls?.find((c) => c.current)?.rect;
+        const across = box && f.w * k > sec.clientWidth - 24 ? box : f;
+        const left = baseX + across.x * k;
+        const right = baseX + (across.x + across.w) * k;
         if (sec.scrollHeight > sec.clientHeight) {
           const view = sec.clientHeight - head;
           if (top < sec.scrollTop + head || bottom > sec.scrollTop + sec.clientHeight)
@@ -204,7 +238,7 @@ export function TwoPaneView({
           sec.scrollWidth > sec.clientWidth &&
           (left < sec.scrollLeft || right > sec.scrollLeft + sec.clientWidth)
         )
-          sec.scrollLeft = Math.max(0, right - sec.clientWidth + 12);
+          sec.scrollLeft = Math.max(0, Math.min(right - sec.clientWidth + 12, left - 12));
       }
     }
     // a few px of blank under the last card is not "more": the cue needs real hidden content
@@ -248,7 +282,18 @@ export function TwoPaneView({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const ro = new ResizeObserver(() => fitStage());
+    // a resized pane is planned again (the layout folds to fit it); the zoom then follows
+    let planned = stagePane(host, shelfWidth.current);
+    const ro = new ResizeObserver(() => {
+      const now = stagePane(host, shelfWidth.current);
+      const ctl = ctlRef.current;
+      const changed =
+        now && planned && (Math.abs(now.w - planned.w) > 8 || Math.abs(now.h - planned.h) > 8);
+      // kept until the next plan: a divider dragged slowly moves only a few px per event
+      if (changed || !planned) planned = now;
+      if (changed && ctl) ctl.setStep(ctl.step, { fit: () => fitStage({ focus: true }) });
+      else fitStage();
+    });
     ro.observe(host);
     // the summary sentence wraps to more or fewer lines as the step changes, which changes the room left
     if (head) ro.observe(head);

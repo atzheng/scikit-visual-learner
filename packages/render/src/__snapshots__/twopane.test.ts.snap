@@ -5,11 +5,32 @@ exports[`planStage (pure) > plan snapshot: one input, one output, an owner and a
   "box": {
     "h": 60,
     "w": 140,
-    "x": 172,
-    "y": 118,
+    "x": 185,
+    "y": 47,
   },
-  "height": 296,
+  "callLabels": [],
+  "height": 154,
   "items": [
+    {
+      "key": "m",
+      "participant": {
+        "changed": false,
+        "edge": null,
+        "kind": "instance",
+        "node": "m",
+        "object": null,
+        "param": null,
+        "port": null,
+        "role": "owner",
+        "token": null,
+      },
+      "rect": {
+        "h": 50,
+        "w": 100,
+        "x": 16,
+        "y": 16,
+      },
+    },
     {
       "key": "x",
       "participant": {
@@ -26,8 +47,8 @@ exports[`planStage (pure) > plan snapshot: one input, one output, an owner and a
       "rect": {
         "h": 50,
         "w": 100,
-        "x": 192,
-        "y": 16,
+        "x": 16,
+        "y": 88,
       },
     },
     {
@@ -46,32 +67,13 @@ exports[`planStage (pure) > plan snapshot: one input, one output, an owner and a
       "rect": {
         "h": 50,
         "w": 100,
-        "x": 192,
-        "y": 230,
-      },
-    },
-    {
-      "key": "m",
-      "participant": {
-        "changed": false,
-        "edge": null,
-        "kind": "instance",
-        "node": "m",
-        "object": null,
-        "param": null,
-        "port": null,
-        "role": "owner",
-        "token": null,
-      },
-      "rect": {
-        "h": 50,
-        "w": 100,
-        "x": 16,
-        "y": 123,
+        "x": 362,
+        "y": 52,
       },
     },
   ],
   "values": {
+    "call": 0,
     "cards": [
       [
         "in  k = 3",
@@ -82,11 +84,42 @@ exports[`planStage (pure) > plan snapshot: one input, one output, an owner and a
       "in   k = 3",
     ],
     "w": 86,
-    "x": 336,
-    "y": 118,
+    "x": 212,
+    "y": 19,
   },
-  "width": 438,
+  "width": 478,
   "wires": [
+    {
+      "arrow": false,
+      "edge": null,
+      "from": "m",
+      "label": {
+        "anchor": "start",
+        "name": "owner",
+        "type": "",
+        "x": 121,
+        "y": 37,
+      },
+      "points": [
+        [
+          116,
+          41,
+        ],
+        [
+          165,
+          41,
+        ],
+        [
+          165,
+          67,
+        ],
+        [
+          185,
+          67,
+        ],
+      ],
+      "to": "box",
+    },
     {
       "arrow": true,
       "edge": "e1",
@@ -95,17 +128,25 @@ exports[`planStage (pure) > plan snapshot: one input, one output, an owner and a
         "anchor": "start",
         "name": "X",
         "type": "",
-        "x": 247,
-        "y": 80,
+        "x": 121,
+        "y": 109,
       },
       "points": [
         [
-          242,
-          66,
+          116,
+          113,
         ],
         [
-          242,
-          118,
+          175,
+          113,
+        ],
+        [
+          175,
+          87,
+        ],
+        [
+          185,
+          87,
         ],
       ],
       "to": "box",
@@ -118,43 +159,20 @@ exports[`planStage (pure) > plan snapshot: one input, one output, an owner and a
         "anchor": "start",
         "name": "0",
         "type": "",
-        "x": 247,
-        "y": 222,
+        "x": 330,
+        "y": 73,
       },
       "points": [
         [
-          242,
-          178,
+          325,
+          77,
         ],
         [
-          242,
-          230,
+          362,
+          77,
         ],
       ],
       "to": "y",
-    },
-    {
-      "arrow": false,
-      "edge": null,
-      "from": "m",
-      "label": {
-        "anchor": "middle",
-        "name": "owner",
-        "type": "",
-        "x": 144,
-        "y": 142,
-      },
-      "points": [
-        [
-          116,
-          148,
-        ],
-        [
-          172,
-          148,
-        ],
-      ],
-      "to": "box",
     },
   ],
 }
