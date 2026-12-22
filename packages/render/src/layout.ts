@@ -41,6 +41,8 @@ export interface LayoutOptions {
    * no outer padding, so a card is only as big as its box. Default false: the spacing of the full diagram.
    */
   compact?: boolean;
+  /** svl-waq: a long import card puts the module under the name, so the two-pane view's cards are narrower. */
+  stackModule?: boolean;
 }
 
 /** Spacing overrides for `compact`. */
@@ -283,7 +285,10 @@ interface SizeOpts {
   attrRows?: Record<string, string[]>;
   moreMethods?: Record<string, number>;
   modules?: Map<string, string>;
+  stackModule?: boolean;
 }
+/** An import card wider than this on one line is drawn on two (`stackModule`). */
+const STACK_OVER = 150;
 const moreRow = (n: InstanceNode, o: SizeOpts): number =>
   (o.moreMethods?.[n.id] ?? 0) > 0 ? M.moreH : 0;
 
@@ -329,17 +334,18 @@ function leafSize(n: GNode, measure: Measure, o: SizeOpts): { w: number; h: numb
       return { w: Math.ceil(measure(n.text, FONT_MONO) + 2 * M.textPadX + 8), h: M.storeH };
     case 'source':
       return { w: Math.ceil(measure(n.label, FONT_MONO) + 2 * M.textPadX), h: M.exprH };
-    case 'import':
+    case 'import': {
       // a small box in the call box's style: `name (module)` on one line, no ports (svl-i6s)
+      const one = measure(callTitle(n.name, n.source ?? undefined), FONT_NAME) + 2 * M.boxPadX;
+      const two = o.stackModule === true && n.source !== null && one > STACK_OVER;
+      const w = two
+        ? Math.max(measure(n.name, FONT_NAME), measure(`(${n.source})`, FONT_NAME)) + 2 * M.boxPadX
+        : one;
       return {
-        w: Math.ceil(
-          Math.max(
-            M.minBoxW,
-            measure(callTitle(n.name, n.source ?? undefined), FONT_NAME) + 2 * M.boxPadX,
-          ),
-        ),
-        h: M.nameH + M.emptyPortH,
+        w: Math.ceil(Math.max(M.minBoxW, w)),
+        h: M.nameH + M.emptyPortH + (two ? M.defLineH : 0),
       };
+    }
     case 'def': {
       // svl-jl3: the name line, then the signature and, for a class with methods, the methods line (mono)
       const lines = defLines(n);
@@ -390,6 +396,7 @@ export function buildElk(
     moreMethods?: Record<string, number>;
     minTier?: 0 | 1 | 2;
     compact?: boolean;
+    stackModule?: boolean;
   } = {},
 ): { graph: ElkNode; dropped: number } {
   const measure = opts.measure ?? defaultMeasure;
@@ -627,6 +634,7 @@ export async function layout(model: GraphModel, opts: LayoutOptions = {}): Promi
     moreMethods: opts.moreMethods,
     minTier: opts.minTier,
     compact: opts.compact,
+    stackModule: opts.stackModule,
   });
   if (dropped > 0) console.warn(`layout: dropped ${dropped} edge(s) naming a missing node or port`);
   let out: ElkNode;

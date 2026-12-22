@@ -3,6 +3,7 @@
 // between them). Framework-free. The layout of the stage is a pure function (`planStage`); `mountTwoPane`
 // builds the DOM. Each object card is one stable element that moves between its shelf slot and the stage.
 import {
+  lineEnd,
   lineStageAt,
   reprTruncated,
   shelfAt,
@@ -26,6 +27,8 @@ import type {
   Token,
 } from '@machines/log';
 import type { ELK } from 'elkjs/lib/elk-api';
+import { FLOW, layoutFlow } from './flow';
+import type { FlowLink, FlowNode } from './flow';
 import { layout, typeText } from './layout';
 import type { Laid, LaidNode, Measure } from './layout';
 import { nodePackages, tagChip } from './modules';
@@ -48,7 +51,8 @@ export const CARD_PAD = { l: 6, t: 22, r: 6, b: 30 };
 export const PH_MAX_H = 30;
 /** Width of the narrowest placeholder (px): a one-letter name still reads as an outline. */
 const PH_MIN_W = 56;
-export const STAGE = { margin: 16, colGap: 24, rowGap: 52, sideGap: 56, valuesGap: 24 };
+/** Margins of the row of cards of a step without a call box. */
+export const STAGE = { margin: 16, colGap: 24 };
 
 export interface Rect {
   x: number;
@@ -62,7 +66,8 @@ export interface Size {
 }
 /** A box's size and where its ports sit (x from the box's left edge). */
 export interface BoxSize extends Size {
-  ports: Record<string, number>;
+  /** Port positions on the box (unused since svl-waq: wires meet the box's sides). */
+  ports?: Record<string, number>;
   /**
    * svl-u3v: the box is the callee's own card (a function, a class or the module of the call): the stage draws it
    * where the call box would stand, wires the call's ports to its edges, and labels it with `label`.
@@ -94,6 +99,10 @@ export interface PlanWire {
     name: string;
     anchor: 'start' | 'middle' | 'end';
   } | null;
+  /** Line groups: the call the wire belongs to. */
+  call?: number;
+  /** svl-waq: the wire stops short of `to`, which is drawn to the left of the call. */
+  stub?: true;
 }
 export interface StagePlan {
   width: number;
@@ -120,7 +129,7 @@ export interface StagePlan {
   /** svl-u3v: the call box is the callee's own card (an item with role `callee`), not a card of its own. */
   calleeBox?: true;
   /** Text drawn beside a callee card: the call's name (`read_csv` on the `pd` card). Canvas coordinates. */
-  callLabels?: { x: number; y: number; text: string }[];
+  callLabels?: { x: number; y: number; text: string; call?: number }[];
   /** Nested layouts: the method boxes, one per call, in call order. */
   boxes?: Rect[];
   /** Line groups (svl-qol, `planLine`): every call drawn, in call order; `box` is the current one's. */
@@ -139,6 +148,7 @@ export function currentFocus(plan: StagePlan | null): Rect | null {
   const rs: Rect[] = [
     cur.rect,
     ...plan.items.filter((i) => i.call === cur.call).map((i) => i.rect),
+    ...(plan.valuesAll ?? []).filter((v) => v.call === cur.call),
   ];
   const x0 = Math.min(...rs.map((r) => r.x));
   const y0 = Math.min(...rs.map((r) => r.y));
@@ -306,26 +316,6 @@ export function cardKey(p: StageParticipant, merged: boolean): string {
 /** An argument card's row holds this many characters; the cards sit beside the call box unless that is wider than the other. */
 export const ARG_MAX_CHARS = 24;
 const ARG = { char: 7.3, padX: 20, row: 16, padY: 6, gap: 4 };
-const VALUES_BESIDE_MAX = 400;
-
-/** Does any (axis-aligned) segment of the polyline touch the rect, padded by 6 px? */
-function wireHits(
-  points: [number, number][],
-  r: { x: number; y: number; w: number; h: number },
-): boolean {
-  const pad = 6;
-  for (let i = 1; i < points.length; i++) {
-    const [ax, ay] = points[i - 1]!;
-    const [bx, by] = points[i]!;
-    const x0 = Math.min(ax, bx);
-    const x1 = Math.max(ax, bx);
-    const y0 = Math.min(ay, by);
-    const y1 = Math.max(ay, by);
-    if (x1 >= r.x - pad && x0 <= r.x + r.w + pad && y1 >= r.y - pad && y0 <= r.y + r.h + pad)
-      return true;
-  }
-  return false;
-}
 
 const rowWidth = (sizes: Size[]): number =>
   sizes.reduce((a, s) => a + s.w, 0) + Math.max(0, sizes.length - 1) * STAGE.colGap;
@@ -377,12 +367,255 @@ function argBlock(values: StageModel['values']): NonNullable<StagePlan['values']
   };
 }
 
+/** About the room the stage has at 1440 x 900 (px), for a host that does not say (`StageOptions.pane`). */
+const STAGE_PANE = { w: 560, h: 700 };
+
+export interface StageOptions {
+  /** The room the stage has at zoom 1 (px): the layout folds to fit it. */
+  pane?: Size | null;
+  /** What to call a card on a wire that cannot reach it (an object the call changed, drawn to its left). */
+  nameOf?: (p: StageParticipant) => string;
+}
+
+/** One call to lay out. `box`: its own box; `nested`: a method box inside its owner's card. */
+interface FlowCall {
+  stage: StageModel;
+  box: BoxSize | null;
+  nested: NestedBox | null;
+  tag: string;
+  index: number;
+}
+
+/** Widths of wire text (px per character of the 11px and 10px mono fonts) and the space between its two parts. */
+const labelWidth = (type: string, name: string): number =>
+  Math.ceil(type.length * 6.7 + name.length * 6.1 + (type && name ? 4 : 0));
+
+const ownerOf = (st: StageModel): StageParticipant | undefined =>
+  st.participants.find((p) => p.kind === 'instance' && p.role === 'owner');
+
 /**
- * The stage layout, in px, top to bottom: the objects the line uses (inputs) in a row, the call box below
- * them with the owner to its left and the inline values to its right, the objects it makes (outputs) in a
- * row under it. Wires run from each input down to its port on the box and from each output port down to its
- * object; the owner has a plain line to the box (no port, no arrow). Without a box (an import, an instance
- * made by an expression) the objects stand in one row and there are no wires. Deterministic.
+ * The calls of a stage as one layered graph, left to right (svl-waq): the objects a call uses on its left, the
+ * objects it makes on its right, a call's output feeding the next call's box. One card per object. A method call
+ * is a box inside its owner's card, which is then one node, unless one of its inputs is made from the owner by
+ * an earlier call: then the method gets a box of its own, with the owner line. A wire that would have to run
+ * back to a card (a call changes an object that the line already used) is a short stub out of the call instead.
+ */
+function planCalls(
+  calls: FlowCall[],
+  size: (p: StageParticipant) => Size,
+  mergedOf: (p: StageParticipant) => boolean,
+  log: EventLog | undefined,
+  opts: StageOptions,
+): StagePlan {
+  const cardOf = (p: StageParticipant): string => cardKey(p, mergedOf(p));
+  const nodes = new Map<string, FlowNode>();
+  /** Card key -> the node that draws it (a callee card that is a call box is that call's node). */
+  const nodeOf = new Map<string, string>();
+  const cards = new Map<string, { p: StageParticipant; call: number }>();
+  const next = new Map<string, string[]>();
+  const reaches = (a: string, b: string): boolean => {
+    const seen = new Set<string>();
+    const todo = [a];
+    while (todo.length) {
+      const n = todo.pop()!;
+      if (n === b) return true;
+      if (!seen.has(n)) {
+        seen.add(n);
+        todo.push(...(next.get(n) ?? []));
+      }
+    }
+    return false;
+  };
+  const card = (p: StageParticipant, call: number): string => {
+    const key = cardOf(p);
+    let id = nodeOf.get(key);
+    if (id === undefined) {
+      id = key;
+      const s = size(p);
+      nodes.set(id, { id, w: s.w, h: s.h });
+      nodeOf.set(key, id);
+      cards.set(key, { p, call });
+    }
+    return id;
+  };
+  const links: FlowLink[] = [];
+  const wires: Omit<PlanWire, 'points' | 'label'>[] = [];
+  const texts: ({ type: string; name: string } | null)[] = [];
+  const add = (
+    link: Omit<FlowLink, 'labelW'>,
+    wire: (typeof wires)[number],
+    type: string,
+    name: string,
+  ) => {
+    links.push({ ...link, labelW: labelWidth(type, name) });
+    wires.push(wire);
+    texts.push({ type, name });
+    if (link.to !== null)
+      (next.get(link.from) ?? next.set(link.from, []).get(link.from)!).push(link.to);
+  };
+  const typeOf = (p: StageParticipant): string =>
+    // an object is a card that shows its own type; only scalars get a type on the wire
+    typeText(p.kind !== 'chip' && p.token ? wireTypeLabel(p.token, log?.values) : '');
+  const nameOn = (p: StageParticipant): string => (p.kind === 'chip' ? '' : (p.param ?? ''));
+
+  /** Per call: the node its box is in, and the method box inside it. */
+  const places: { node: string; inner: Rect | null }[] = [];
+  const valueBlocks: { id: string; block: NonNullable<StagePlan['values']>; call: number }[] = [];
+  for (const c of calls) {
+    const { stage, tag, index } = c;
+    const own = c.nested ? ownerOf(stage) : undefined;
+    const ins = stage.participants.filter((p) => p.role === 'input');
+    const inner =
+      own !== undefined &&
+      !ins.some((p) => {
+        const from = nodeOf.get(cardOf(p));
+        const host = nodeOf.get(cardOf(own)) ?? cardOf(own);
+        return cardOf(p) === cardOf(own) || (from !== undefined && reaches(host, from));
+      });
+    let box: string;
+    let rect: Rect | null = null;
+    let calleeP: StageParticipant | undefined;
+    if (inner) {
+      box = card(own, index);
+      rect = c.nested!.rect;
+    } else {
+      box = tag;
+      // a method that leaves its owner's card needs a box of its own: without a laid one, its size in the card
+      const bs = c.box ?? { w: c.nested!.rect.w, h: c.nested!.rect.h };
+      calleeP = bs.callee ? stage.participants.find((p) => p.role === 'callee') : undefined;
+      const label =
+        calleeP && bs.label ? { w: Math.ceil(bs.label.length * 7.2) + 16, h: 18 } : null;
+      nodes.set(box, { id: box, w: bs.w, h: bs.h, below: label, noStack: label !== null });
+      if (calleeP) {
+        const key = cardOf(calleeP);
+        if (!nodeOf.has(key)) {
+          nodeOf.set(key, box);
+          cards.set(key, { p: calleeP, call: index });
+        }
+      }
+    }
+    places.push({ node: box, inner: rect });
+    const lane = rect ? { y: rect.y, h: rect.h } : null;
+    const inPort = lane ? { toPort: { x: rect!.x, ...lane } } : {};
+    const outPort = lane ? { fromPort: { x: rect!.x + rect!.w, ...lane } } : {};
+    // the owner of a method that has its own box, or a callee block whose card is elsewhere
+    const lead = inner
+      ? undefined
+      : (stage.participants.find(
+          (p) => p.role === 'owner' || (p.role === 'callee' && p !== calleeP),
+        ) ?? (calleeP && nodeOf.get(cardOf(calleeP)) !== box ? calleeP : undefined));
+    if (lead) {
+      const from = card(lead, index);
+      if (!reaches(box, from))
+        add(
+          { from, to: box },
+          { edge: null, from: cardOf(lead), to: tag, arrow: false, call: index },
+          '',
+          lead.role === 'callee' ? 'calls' : 'owner',
+        );
+    }
+    for (const p of ins) {
+      const from = card(p, index);
+      add(
+        { from, to: box, input: !inner, ...inPort },
+        { edge: p.edge, from: cardOf(p), to: tag, arrow: true, call: index },
+        typeOf(p),
+        nameOn(p),
+      );
+    }
+    for (const p of stage.participants) {
+      if (p.role !== 'output' && p.role !== 'created') continue;
+      const known = nodeOf.get(cardOf(p));
+      const back = known !== undefined && reaches(known, box);
+      const wire = { edge: p.edge, from: tag, to: cardOf(p), arrow: true, call: index };
+      if (back)
+        add(
+          { from: box, to: null, ...outPort },
+          { ...wire, stub: true },
+          '',
+          `${p.changed ? 'changes ' : 'to '}${opts.nameOf?.(p) ?? p.param ?? ''}`.trim(),
+        );
+      else {
+        const to = card(p, index);
+        add({ from: box, to, product: !inner, ...outPort }, wire, typeOf(p), nameOn(p));
+      }
+    }
+    if (stage.values.length)
+      valueBlocks.push({ id: box, block: argBlock(stage.values), call: index });
+  }
+  // the inline values of a call stand over its box (several methods of one card: one column of them)
+  const blocksOf = new Map<string, typeof valueBlocks>();
+  for (const v of valueBlocks) (blocksOf.get(v.id) ?? blocksOf.set(v.id, []).get(v.id)!).push(v);
+  for (const [id, bs] of blocksOf)
+    nodes.get(id)!.above = {
+      w: Math.max(...bs.map((b) => b.block.w)),
+      h: bs.reduce((a, b) => a + b.block.h, 0) + (bs.length - 1) * ARG.gap,
+    };
+
+  const flow = layoutFlow([...nodes.values()], links, opts.pane ?? STAGE_PANE);
+
+  const items: PlanItem[] = [];
+  for (const [key, { p, call }] of cards) {
+    const r = flow.nodes.get(nodeOf.get(key)!)!;
+    items.push({ key, participant: p, rect: { ...r }, call });
+  }
+  const planWires: PlanWire[] = wires.map((w, i) => {
+    const route = flow.routes[i]!;
+    const t = texts[i]!;
+    return {
+      ...w,
+      points: route.points,
+      label: { x: route.label.x, y: route.label.y, anchor: route.label.anchor, ...t },
+    };
+  });
+  const values: NonNullable<StagePlan['values']>[] = [];
+  for (const [id, bs] of blocksOf) {
+    const at = flow.above.get(id)!;
+    // the column grows away from its box, so the first calls of a line have theirs next to it
+    const up = at.y < flow.nodes.get(id)!.y;
+    let y = up ? at.y + at.h : at.y;
+    for (const b of bs) {
+      if (up) y -= b.block.h;
+      values.push({ ...b.block, x: at.x + (at.w - b.block.w) / 2, y, call: b.call });
+      y += up ? -ARG.gap : b.block.h + ARG.gap;
+    }
+  }
+  values.sort((a, b) => a.call! - b.call!);
+  const boxes = places.map(({ node, inner }) => {
+    const r = flow.nodes.get(node)!;
+    return inner ? { x: r.x + inner.x, y: r.y + inner.y, w: inner.w, h: inner.h } : { ...r };
+  });
+  const calleeBoxAt = calls.map((c) => c.box?.callee === true);
+  const callLabels = calls.flatMap((c, i) => {
+    const at = flow.below.get(places[i]!.node);
+    return at && places[i]!.inner === null && c.box?.label
+      ? [{ x: at.x + 8, y: at.y + at.h / 2 + 1, text: c.box.label, call: c.index }]
+      : [];
+  });
+  return {
+    width: flow.width,
+    height: flow.height,
+    box: boxes[boxes.length - 1]!,
+    items,
+    wires: planWires,
+    values: values[values.length - 1] ?? null,
+    valuesAll: values,
+    callLabels,
+    boxes,
+    calls: calls.map((c, i) => ({
+      call: c.index,
+      node: c.stage.node,
+      rect: boxes[i]!,
+      nested: places[i]!.inner !== null,
+      current: i === calls.length - 1,
+      ...(places[i]!.inner === null && calleeBoxAt[i] ? { calleeBox: true as const } : {}),
+    })),
+  };
+}
+
+/**
+ * The stage of one call (see `planCalls`). Without a box (an import, an instance made by an expression) the
+ * objects stand in one row and there are no wires. Deterministic.
  */
 export function planStage(
   stage: StageModel,
@@ -391,512 +624,48 @@ export function planStage(
   mergedOf: (p: StageParticipant) => boolean,
   log?: EventLog,
   nested?: NestedBox | null,
-  skip?: ReadonlyMap<string, 'stub' | 'drop'>,
+  opts: StageOptions = {},
 ): StagePlan {
-  if (nested && !box) {
-    const own = stage.participants.find((p) => p.kind === 'instance' && p.role === 'owner');
-    if (own) return planNested([{ stage, nested, tag: 'box' }], size, own, mergedOf, log);
-  }
-  const items: PlanItem[] = [];
-  const wires: PlanWire[] = [];
-  const sz = new Map<StageParticipant, Size>();
-  for (const p of stage.participants) sz.set(p, size(p));
-  const S = (ps: StageParticipant[]): Size[] => ps.map((p) => sz.get(p)!);
-  const place = (p: StageParticipant, x: number, y: number): PlanItem => {
-    const s = sz.get(p)!;
-    const it = { key: cardKey(p, mergedOf(p)), participant: p, rect: { x, y, w: s.w, h: s.h } };
-    items.push(it);
-    return it;
-  };
-  // one card per key: an object two ports take (`np.add(a, a)`) is one card with a wire per port
-  const firstOf = (ps: StageParticipant[]): StageParticipant[] => {
-    const seen = new Set<string>();
-    return ps.filter((p) => {
-      const k = cardKey(p, mergedOf(p));
-      return !seen.has(k) && seen.add(k);
-    });
-  };
-
-  if (!box) {
-    const row = stage.participants;
-    const rh = Math.max(0, ...S(row).map((s) => s.h));
+  const inner = nested && ownerOf(stage) ? nested : null;
+  if (!box && !inner) {
+    const items: PlanItem[] = [];
+    const row = stage.participants.map((p) => ({ p, s: size(p) }));
+    const rh = Math.max(0, ...row.map((r) => r.s.h));
     let x = STAGE.margin;
-    for (const p of row) {
-      place(p, x, STAGE.margin + (rh - sz.get(p)!.h) / 2);
-      x += sz.get(p)!.w + STAGE.colGap;
+    for (const { p, s } of row) {
+      items.push({
+        key: cardKey(p, mergedOf(p)),
+        participant: p,
+        rect: { x, y: STAGE.margin + (rh - s.h) / 2, w: s.w, h: s.h },
+      });
+      x += s.w + STAGE.colGap;
     }
     return {
-      width: STAGE.margin * 2 + rowWidth(S(row)),
+      width: STAGE.margin * 2 + rowWidth(row.map((r) => r.s)),
       height: STAGE.margin * 2 + rh,
       box: null,
       items,
-      wires,
+      wires: [],
       values: null,
     };
   }
-
-  // the callee (svl-jl3, a function or class block) stands where the owner does, left of the call box; a call
-  // with a callee has no owner, so there is one participant on the left
-  const calleeP = box.callee ? stage.participants.find((p) => p.role === 'callee') : undefined;
-  const owner = stage.participants.find(
-    (p) => p.role === 'owner' || (p.role === 'callee' && p !== calleeP),
+  const plan = planCalls(
+    [{ stage, box, nested: inner, tag: 'box', index: 0 }],
+    size,
+    mergedOf,
+    log,
+    opts,
   );
-  const ins = stage.participants.filter((p) => p.role === 'input');
-  const outs = stage.participants.filter((p) => p.role === 'output' || p.role === 'created');
-  // svl-17v: an object drawn on another band (`skip`) takes no room here: its wire is a stub that `planLine` joins
-  // to the card's home, or (`drop`) no wire at all
-  const skipOf = (p: StageParticipant): 'stub' | 'drop' | undefined =>
-    skip?.get(cardKey(p, mergedOf(p)));
-  const insHere = ins.filter((p) => !skipOf(p));
-  const outsHere = outs.filter((p) => !skipOf(p));
-  const stubIn = ins.some((p) => skipOf(p) === 'stub');
-  const stubOut = outs.some((p) => skipOf(p) === 'stub');
-  const STUB = 30;
-  const inCards = firstOf(insHere);
-  const inH = Math.max(0, ...S(insHere).map((s) => s.h));
-  const outH = Math.max(0, ...S(outsHere).map((s) => s.h));
-  const ownerSpace = owner ? sz.get(owner)!.w + STAGE.sideGap : 0;
-  const boxX = ownerSpace;
-  const cx = boxX + box.w / 2;
-  const boxY = insHere.length ? inH + STAGE.rowGap : stubIn ? STUB : 0;
-  const boxRect: Rect = { x: boxX, y: boxY, w: box.w, h: box.h };
-  // svl-u3v: the callee's card is the call box
-  if (calleeP) place(calleeP, boxX, boxY);
-  const labelW = calleeP && box.label ? Math.ceil(box.label.length * 7.2) + 12 : 0;
-
-  // vertical gaps: the wires' horizontal runs sit in the gap, one level per wire
-  const level = (k: number, n: number, y0: number, y1: number): number =>
-    y0 + ((y1 - y0) * (k + 1)) / (n + 1);
-  const portX = (p: StageParticipant, k: number, n: number): number =>
-    boxX +
-    (p.port !== null && box.ports[p.port] !== undefined
-      ? box.ports[p.port]!
-      : (box.w * (k + 1)) / (n + 1));
-  const typeOf = (p: StageParticipant): string => {
-    // an object is a card that shows its own type; only scalars get a type on the wire
-    return p.kind !== 'chip' && p.token ? wireTypeLabel(p.token, log?.values) : '';
-  };
-
-  // a tall owner beside the box reaches into the rows above and below: those rows start to its right
-  const ownerS = owner ? sz.get(owner)! : null;
-  const ownerTop = ownerS ? boxY + box.h / 2 - ownerS.h / 2 : 0;
-  const ownerBottom = ownerS ? ownerTop + ownerS.h : 0;
-  const clearOwner = (x0: number, rowBottom: number, rowTop: number): number =>
-    ownerS && ownerTop < rowBottom && ownerBottom > rowTop
-      ? Math.max(x0, ownerS.w + STAGE.colGap)
-      : x0;
-  let x = clearOwner(cx - rowWidth(S(inCards)) / 2, inH + 0, 0);
-  const placed = new Map<string, PlanItem>();
-  ins.forEach((p, k) => {
-    const s = sz.get(p)!;
-    const key = cardKey(p, mergedOf(p));
-    if (skipOf(p)) {
-      const px = portX(p, k, ins.length);
-      wires.push({
-        edge: p.edge,
-        from: key,
-        to: 'box',
-        points: [
-          [px, boxY - STUB],
-          [px, boxY],
-        ],
-        arrow: true,
-        label: {
-          x: px + 5,
-          y: boxY - 8,
-          type: typeText(typeOf(p)),
-          name: p.kind === 'chip' ? '' : (p.param ?? ''),
-          anchor: 'start',
-        },
-      });
-      return;
-    }
-    let it = placed.get(key);
-    if (!it) {
-      it = place(p, x, inH - s.h);
-      placed.set(key, it);
-      x += s.w + STAGE.colGap;
-    }
-    const sx = it.rect.x + s.w / 2;
-    const sy = it.rect.y + s.h;
-    const px = portX(p, k, ins.length);
-    const my = level(k, ins.length, inH, boxY);
-    wires.push({
-      edge: p.edge,
-      from: it.key,
-      to: 'box',
-      points:
-        sx === px
-          ? [
-              [sx, sy],
-              [px, boxY],
-            ]
-          : [
-              [sx, sy],
-              [sx, my],
-              [px, my],
-              [px, boxY],
-            ],
-      arrow: true,
-      label: {
-        x: sx + 5,
-        y: sy + 14,
-        type: typeText(typeOf(p)),
-        name: p.kind === 'chip' ? '' : (p.param ?? ''),
-        anchor: 'start',
-      },
-    });
-  });
-  const outTop = boxY + box.h + (outsHere.length ? STAGE.rowGap : stubOut ? STUB : 0);
-  x = clearOwner(cx - rowWidth(S(outsHere)) / 2, outTop + outH, outTop);
-  outs.forEach((p, k) => {
-    const sk = skipOf(p);
-    if (sk) {
-      if (sk === 'stub') {
-        const px = portX(p, k, outs.length);
-        wires.push({
-          edge: p.edge,
-          from: 'box',
-          to: cardKey(p, mergedOf(p)),
-          points: [
-            [px, boxY + box.h],
-            [px, boxY + box.h + STUB],
-          ],
-          arrow: true,
-          label: {
-            x: px + 5,
-            y: boxY + box.h + 16,
-            type: typeText(typeOf(p)),
-            name: p.kind === 'chip' ? '' : (p.param ?? ''),
-            anchor: 'start',
-          },
-        });
-      }
-      return;
-    }
-    const it = place(p, x, outTop);
-    x += it.rect.w + STAGE.colGap;
-    const ex = it.rect.x + it.rect.w / 2;
-    const px = portX(p, k, outs.length);
-    const my = level(k, outs.length, boxY + box.h, outTop);
-    wires.push({
-      edge: p.edge,
-      from: 'box',
-      to: it.key,
-      points:
-        ex === px
-          ? [
-              [px, boxY + box.h],
-              [ex, outTop],
-            ]
-          : [
-              [px, boxY + box.h],
-              [px, my],
-              [ex, my],
-              [ex, outTop],
-            ],
-      arrow: true,
-      label: {
-        x: ex + 5,
-        y: outTop - 8,
-        type: typeText(typeOf(p)),
-        name: p.kind === 'chip' ? '' : (p.param ?? ''),
-        anchor: 'start',
-      },
-    });
-  });
-  if (owner) {
-    const s = sz.get(owner)!;
-    const it = place(owner, 0, boxY + box.h / 2 - s.h / 2);
-    const cy = boxY + box.h / 2;
-    wires.push({
-      edge: null,
-      from: it.key,
-      to: 'box',
-      points: [
-        [s.w, cy],
-        [boxX, cy],
-      ],
-      arrow: false,
-      label: {
-        x: s.w + STAGE.sideGap / 2,
-        y: cy - 6,
-        type: '',
-        name: owner.role === 'callee' ? 'calls' : 'owner',
-        anchor: 'middle',
-      },
-    });
-  }
-
-  let vals: StagePlan['values'] = null;
-  if (stage.values.length) {
-    const block = argBlock(stage.values);
-    const { w, h } = block;
-    let x = boxX + box.w + STAGE.valuesGap + labelW;
-    let y = boxY;
-    // beside the box would make a wide canvas: put the values under the box's right edge instead when no
-    // wire runs through that spot
-    if (x + w > VALUES_BESIDE_MAX) {
-      const below = { x: Math.max(boxX, boxX + box.w - w), y: boxY + box.h + 6, w, h };
-      if (
-        (!outsHere.length || h <= STAGE.rowGap - 14) &&
-        !wires.some((wr) => wireHits(wr.points, below))
-      ) {
-        x = below.x;
-        y = below.y;
-      }
-    }
-    vals = { ...block, x, y };
-  }
-
-  // shift everything so nothing is left of the margin, then size the canvas
-  let maxX = boxRect.x + boxRect.w;
-  let maxY = outsHere.length ? outTop + outH : boxY + box.h + (stubOut ? STUB : 0);
-  for (const it of items) {
-    maxX = Math.max(maxX, it.rect.x + it.rect.w);
-    maxY = Math.max(maxY, it.rect.y + it.rect.h);
-  }
-  const minX = Math.min(0, ...items.map((it) => it.rect.x));
-  if (vals) {
-    maxX = Math.max(maxX, vals.x + vals.w);
-    maxY = Math.max(maxY, vals.y + vals.h);
-  }
-  const dx = STAGE.margin - minX;
-  const dy = STAGE.margin;
-  for (const it of items) {
-    it.rect.x += dx;
-    it.rect.y += dy;
-  }
-  boxRect.x += dx;
-  boxRect.y += dy;
-  for (const w of wires) {
-    w.points = w.points.map(([a, b]) => [a + dx, b + dy] as [number, number]);
-    if (w.label) {
-      w.label.x += dx;
-      w.label.y += dy;
-    }
-  }
-  if (vals) {
-    vals.x += dx;
-    vals.y += dy;
-  }
-  if (labelW) maxX = Math.max(maxX, boxRect.x + boxRect.w + labelW);
-  return {
-    width: Math.ceil(maxX + dx + STAGE.margin),
-    height: Math.ceil(maxY + dy + STAGE.margin),
-    box: boxRect,
-    items,
-    wires,
-    values: vals,
-    ...(calleeP
-      ? {
-          calleeBox: true as const,
-          callLabels: box.label
-            ? [{ x: boxRect.x + boxRect.w + 6, y: boxRect.y + boxRect.h / 2, text: box.label }]
-            : [],
-        }
-      : {}),
-  };
-}
-
-/** A method call drawn in its owner's card (svl-a9e): its step, the method box's place, and the tag its wires use. */
-interface NestedCall {
-  stage: StageModel;
-  nested: NestedBox;
-  tag: string;
-}
-
-/**
- * The stage of one or more method calls on one owner (svl-a9e, svl-qol): the owner's card stands in the
- * middle with the method boxes inside it, as in the full diagram. The objects the calls use stand in a column
- * to its left, each wired to a lane on its call's method box's left edge; the objects they make stand in a
- * column to the right, wired from lanes on the right edge. The wires are horizontal where they cross the
- * owner's card, so they never run over the other method boxes, and the inline values sit under the card.
- * There is no call box and no owner line. An object two calls use is one card with a wire per call.
- */
-function planNested(
-  calls: NestedCall[],
-  size: (p: StageParticipant) => Size,
-  owner: StageParticipant,
-  mergedOf: (p: StageParticipant) => boolean,
-  log?: EventLog,
-): StagePlan {
-  const items: PlanItem[] = [];
-  const wires: PlanWire[] = [];
-  const sz = new Map<StageParticipant, Size>();
-  for (const c of calls) for (const p of c.stage.participants) sz.set(p, size(p));
-  const key = (p: StageParticipant): string => cardKey(p, mergedOf(p));
-  interface Entry {
-    call: number;
-    p: StageParticipant;
-    k: number;
-    n: number;
-  }
-  const entriesOf = (pick: (p: StageParticipant) => boolean): Entry[] =>
-    calls.flatMap((c, call) => {
-      const ps = c.stage.participants.filter(pick);
-      return ps.map((p, k) => ({ call, p, k, n: ps.length }));
-    });
-  const ins = entriesOf((p) => p.role === 'input');
-  const outs = entriesOf((p) => p.role === 'output' || p.role === 'created');
-  const cards = (es: Entry[]): Entry[] => {
-    const seen = new Set<string>();
-    return es.filter((e) => !seen.has(key(e.p)) && seen.add(key(e.p)));
-  };
-  const so = sz.get(owner)!;
-  const colH = (es: Entry[]): number =>
-    es.reduce((a, e) => a + sz.get(e.p)!.h, 0) + Math.max(0, es.length - 1) * STAGE.colGap;
-  const inCards = cards(ins);
-  const outCards = cards(outs);
-  const leftW = Math.max(0, ...inCards.map((e) => sz.get(e.p)!.w));
-  const ownerX = inCards.length ? leftW + STAGE.sideGap : 0;
-  const rightX = ownerX + so.w + STAGE.sideGap;
-  const ms: Rect[] = calls.map((c) => ({
-    x: ownerX + c.nested.rect.x,
-    y: c.nested.rect.y,
-    w: c.nested.rect.w,
-    h: c.nested.rect.h,
-  }));
-  const ym = (Math.min(...ms.map((m) => m.y)) + Math.max(...ms.map((m) => m.y + m.h))) / 2;
-  const typeOf = (p: StageParticipant): string =>
-    p.kind !== 'chip' && p.token ? wireTypeLabel(p.token, log?.values) : '';
-  // lanes on a method box's edge, spread over its height
-  const lane = (m: Rect, k: number, n: number): number =>
-    n === 1 ? m.y + m.h / 2 : m.y + 4 + (k * (m.h - 8)) / (n - 1);
-
-  items.push({
-    key: key(owner),
-    participant: owner,
-    rect: { x: ownerX, y: 0, w: so.w, h: so.h },
-    call: 0,
-  });
-  const place = (cs: Entry[], x: (w: number) => number): Map<string, Rect> => {
-    const at = new Map<string, Rect>();
-    let y = ym - colH(cs) / 2;
-    for (const e of cs) {
-      const s = sz.get(e.p)!;
-      const r = { x: x(s.w), y, w: s.w, h: s.h };
-      at.set(key(e.p), r);
-      items.push({ key: key(e.p), participant: e.p, rect: r, call: e.call });
-      y += s.h + STAGE.colGap;
-    }
-    return at;
-  };
-  const inAt = place(inCards, (w) => leftW - w);
-  const outAt = place(outCards, () => rightX);
-  ins.forEach((e, n) => {
-    const r = inAt.get(key(e.p))!;
-    const m = ms[e.call]!;
-    const cy = r.y + r.h / 2;
-    const xv = leftW + (STAGE.sideGap * (n + 1)) / (ins.length + 1);
-    const ly = lane(m, e.k, e.n);
-    wires.push({
-      edge: e.p.edge,
-      from: key(e.p),
-      to: calls[e.call]!.tag,
-      points:
-        cy === ly
-          ? [
-              [leftW, cy],
-              [m.x, ly],
-            ]
-          : [
-              [leftW, cy],
-              [xv, cy],
-              [xv, ly],
-              [m.x, ly],
-            ],
-      arrow: true,
-      label: {
-        x: leftW + 5,
-        y: cy - 5,
-        type: typeText(typeOf(e.p)),
-        name: e.p.kind === 'chip' ? '' : (e.p.param ?? ''),
-        anchor: 'start',
-      },
-    });
-  });
-  outs.forEach((e, n) => {
-    const r = outAt.get(key(e.p))!;
-    const m = ms[e.call]!;
-    const cy = r.y + r.h / 2;
-    const xv = ownerX + so.w + (STAGE.sideGap * (n + 1)) / (outs.length + 1);
-    const ly = lane(m, e.k, e.n);
-    const mr = m.x + m.w;
-    wires.push({
-      edge: e.p.edge,
-      from: calls[e.call]!.tag,
-      to: key(e.p),
-      points:
-        cy === ly
-          ? [
-              [mr, ly],
-              [rightX, cy],
-            ]
-          : [
-              [mr, ly],
-              [xv, ly],
-              [xv, cy],
-              [rightX, cy],
-            ],
-      arrow: true,
-      label: {
-        x: rightX - 5,
-        y: cy - 5,
-        type: typeText(typeOf(e.p)),
-        name: e.p.kind === 'chip' ? '' : (e.p.param ?? ''),
-        anchor: 'end',
-      },
-    });
-  });
-
-  let vals: StagePlan['values'] = null;
-  const valueRows = calls.flatMap((c) => c.stage.values);
-  if (valueRows.length) {
-    vals = { ...argBlock(valueRows), x: ownerX, y: so.h + 8 };
-  }
-
-  // shift so nothing is above or left of the margin, then size the canvas
-  let minY = 0;
-  let maxX = ownerX + so.w;
-  let maxY = so.h;
-  for (const it of items) {
-    minY = Math.min(minY, it.rect.y);
-    maxX = Math.max(maxX, it.rect.x + it.rect.w);
-    maxY = Math.max(maxY, it.rect.y + it.rect.h);
-  }
-  if (vals) {
-    maxX = Math.max(maxX, vals.x + vals.w);
-    maxY = Math.max(maxY, vals.y + vals.h);
-  }
-  const dx = STAGE.margin;
-  const dy = STAGE.margin - minY;
-  for (const it of items) {
-    it.rect.x += dx;
-    it.rect.y += dy;
-  }
-  for (const w of wires) {
-    w.points = w.points.map(([a, b]) => [a + dx, b + dy] as [number, number]);
-    if (w.label) {
-      w.label.x += dx;
-      w.label.y += dy;
-    }
-  }
-  if (vals) {
-    vals.x += dx;
-    vals.y += dy;
-  }
-  const boxes = ms.map((m) => ({ x: m.x + dx, y: m.y + dy, w: m.w, h: m.h }));
-  return {
-    width: Math.ceil(maxX + dx + STAGE.margin),
-    height: Math.ceil(maxY + dy + STAGE.margin),
-    box: boxes[boxes.length - 1]!,
-    boxes,
-    items,
-    wires,
-    values: vals,
-    nested: true,
-  };
+  // one call: no line group, and nothing says which call a card belongs to
+  const [call] = plan.calls!;
+  delete plan.calls;
+  delete plan.valuesAll;
+  for (const it of plan.items) delete it.call;
+  for (const w of plan.wires) delete w.call;
+  if (call!.nested) plan.nested = true;
+  else delete plan.boxes;
+  if (call!.calleeBox) plan.calleeBox = true;
+  return plan;
 }
 
 /** One call of a line group on the stage (svl-qol). */
@@ -912,21 +681,10 @@ export interface PlanCall {
   calleeBox?: true;
 }
 
-/** Vertical space between the layouts of two calls that do not share a card (px); wires jog across it. */
-const BAND_GAP = 40;
-/** About the room the stage has at 1440 x 900 (px): a line group goes into two columns when that gives a bigger zoom. */
-const STAGE_PANE = { w: 600, h: 700 };
-
 /**
- * The stage of a line group (svl-qol): every call of the line that has run so far. Each call is laid out as
- * `planStage` lays out a single call (a call box with its objects above and below, or a method inside its
- * owner's card; consecutive methods of one owner share that card) and the layouts are stacked top to bottom in
- * call order. An object that two calls use is drawn once, where it first appears (an owner that hosts method
- * boxes: in its own layout, wired from the call that made it); every other use is wired to that one card by a
- * wire that drops through the gap between the layouts, so one call's output reaches the next call's port. A
- * wire exists only for an edge a call's own stage reported. Null when the line cannot be drawn this way (an
- * owner that an earlier call already uses as an input cannot also host a method later): the caller then
- * draws the current call alone.
+ * The stage of a line group (svl-qol): every call of the line that has run so far, as one left-to-right graph
+ * (`planCalls`). A wire exists only for an edge a call's own stage reported. Null when a call has no box to draw:
+ * the caller then draws the current call alone.
  */
 export function planLine(
   line: LineStageModel,
@@ -935,394 +693,90 @@ export function planLine(
   nestedOf: (stage: StageModel) => NestedBox | null,
   mergedOf: (p: StageParticipant) => boolean,
   log?: EventLog,
+  opts: StageOptions = {},
 ): StagePlan | null {
-  interface Band {
-    nested: boolean;
-    calls: number[];
-    plan: StagePlan;
-    top: number;
-  }
-  const bands: Band[] = [];
-  const ownerOf = (st: StageModel): StageParticipant | undefined =>
-    st.participants.find((p) => p.kind === 'instance' && p.role === 'owner');
-  // 1. group the calls into bands. A method is drawn inside its owner's card only where that card is
-  // drawn for it: when the owner is not yet on the stage, or only as the product of an earlier call, or the
-  // previous band is the same owner's. An owner that an earlier call already uses as an input keeps its card
-  // there, and the method gets a call box of its own with the owner wired to it.
-  const used = new Set<string>(); // objects an earlier call used other than as its product
-  const cardOf = (p: StageParticipant): string => cardKey(p, mergedOf(p));
-  const groups: { nested: boolean; calls: number[] }[] = [];
-  line.calls.forEach((c, k) => {
-    const n = nestedOf(c.stage);
-    const own = n ? ownerOf(c.stage) : undefined;
-    const last = groups[groups.length - 1];
-    const lastOwner = last?.nested ? ownerOf(line.calls[last.calls[0]!]!.stage) : undefined;
-    if (n && own && last?.nested && lastOwner && cardOf(lastOwner) === cardOf(own))
-      last.calls.push(k);
-    else
-      groups.push({
-        nested: n !== null && own !== undefined && !used.has(cardOf(own)),
-        calls: [k],
-      });
-    for (const p of c.stage.participants)
-      if (p.role !== 'output' && p.role !== 'created') used.add(cardOf(p));
-  });
-  // svl-17v: where each object is drawn (its home: the band of the owner that hosts method boxes, else the first
-  // band that has it). A plain band takes no room for an input or output that is drawn on another band: the wire
-  // becomes a stub, and the step below joins it to the home card.
-  const bandsOf = new Map<string, number[]>();
-  const hostOf = new Map<string, number>();
-  groups.forEach((g, gi) => {
-    for (const k of g.calls)
-      for (const p of line.calls[k]!.stage.participants) {
-        const key = cardOf(p);
-        const l = bandsOf.get(key);
-        if (!l) bandsOf.set(key, [gi]);
-        else if (!l.includes(gi)) l.push(gi);
-        if (g.nested && p.role === 'owner' && p.kind === 'instance' && !hostOf.has(key))
-          hostOf.set(key, gi);
-      }
-  });
-  const skipsOf = (gi: number): Map<string, 'stub' | 'drop'> => {
-    const skip = new Map<string, 'stub' | 'drop'>();
-    const g = groups[gi]!;
-    if (g.nested) return skip;
-    const ps = line.calls[g.calls[0]!]!.stage.participants;
-    for (const p of ps) {
-      if (p.role !== 'input' && p.role !== 'output' && p.role !== 'created') continue;
-      const key = cardOf(p);
-      const home = hostOf.get(key) ?? bandsOf.get(key)![0]!;
-      if (home === gi) continue;
-      const roles = new Set(ps.filter((q) => cardOf(q) === key).map((q) => q.role === 'input'));
-      if (roles.size > 1) continue; // used and made by the same call: drawn in place as before
-      const isInput = p.role === 'input';
-      if (isInput && home > gi) continue; // cannot be drawn: planLine gives up below
-      skip.set(key, isInput || home > gi ? 'stub' : 'drop');
-    }
-    return skip;
-  };
-  // 2. lay each band out
   const calleesUsed = new Set<string>();
-  for (const [gi, g] of groups.entries()) {
-    const stages = g.calls.map((k) => line.calls[k]!.stage);
-    let plan: StagePlan;
-    if (g.nested) {
-      plan = planNested(
-        stages.map((stage, j) => ({
-          stage,
-          nested: nestedOf(stage)!,
-          tag: `box#${g.calls[j]}`,
-        })),
-        size,
-        ownerOf(stages[0]!)!,
-        mergedOf,
-        log,
-      );
-      for (const it of plan.items) it.call = g.calls[it.call ?? 0];
-    } else {
-      const stage = stages[0]!;
-      // a callee card can be the call box once in a line (a second call of the same block gets a plain box)
-      const cp = stage.participants.find((p) => p.role === 'callee');
-      const ok = cp === undefined || !calleesUsed.has(cp.node);
-      if (cp && ok) calleesUsed.add(cp.node);
-      plan = planStage(stage, size, boxOf(stage, ok), mergedOf, log, undefined, skipsOf(gi));
-      const tag = `box#${g.calls[0]}`;
-      for (const w of plan.wires) {
-        if (w.from === 'box') w.from = tag;
-        if (w.to === 'box') w.to = tag;
-      }
-      for (const it of plan.items) it.call = g.calls[0];
-    }
-    bands.push({ nested: g.nested, calls: g.calls, plan, top: 0 });
+  const calls: FlowCall[] = [];
+  for (const [k, c] of line.calls.entries()) {
+    const nested = ownerOf(c.stage) ? nestedOf(c.stage) : null;
+    // a callee card can be the call box once in a line (a second call of the same block gets a plain box)
+    const cp = c.stage.participants.find((p) => p.role === 'callee');
+    const ok = cp === undefined || !calleesUsed.has(cp.node);
+    if (cp && ok) calleesUsed.add(cp.node);
+    // (a nested method that has to leave its owner's card needs the plain box too)
+    const box = boxOf(c.stage, ok);
+    if (!box && !nested) return null;
+    calls.push({ stage: c.stage, box, nested, tag: `box#${k}`, index: k });
   }
-  // 3. arrange them: one column, or two side by side when that is much shorter (svl-17v). A column stacks its
-  // bands top to bottom in call order; the second column starts where the first leaves off (reading order).
-  const M = STAGE.margin;
-  const bandH = (b: Band): number => b.plan.height - 2 * M;
-  const colHeight = (bs: Band[]): number =>
-    bs.reduce((a, b) => a + bandH(b), 0) + Math.max(0, bs.length - 1) * BAND_GAP;
-  const bandW = (bs: Band[]): number => Math.max(0, ...bs.map((b) => b.plan.width));
-  let split = bands.length; // bands before the index are in column 0
-  {
-    // the zoom the stage would get in a pane of about `STAGE_PANE` (a 1440 x 900 window): width- or height-limited
-    const zoom = (w: number, h: number): number => Math.min(1, STAGE_PANE.w / w, STAGE_PANE.h / h);
-    let best = zoom(bandW(bands), colHeight(bands) + 2 * M);
-    const one = best;
-    for (let m = 1; m < bands.length; m++) {
-      const a = bands.slice(0, m);
-      const c = bands.slice(m);
-      const z = zoom(bandW(a) + bandW(c) + 24, Math.max(colHeight(a), colHeight(c)) + 2 * M);
-      if (z > best && z > one * 1.1) {
-        best = z;
-        split = m;
-      }
-    }
-  }
-  const col = (bi: number): 0 | 1 => (bi < split ? 0 : 1);
-  const colsN = split < bands.length ? 2 : 1;
-  {
-    const tops = [0, BAND_GAP / 2];
-    bands.forEach((b, bi) => {
-      const c = col(bi);
-      b.top = tops[c]!;
-      tops[c] = b.top + bandH(b) + BAND_GAP;
-    });
-  }
-  const shiftPlan = (p: StagePlan, dx: number, dy: number): void => {
-    for (const it of p.items) {
-      it.rect.x += dx;
-      it.rect.y += dy;
-    }
-    for (const w of p.wires) {
-      w.points = w.points.map(([a, c]) => [a + dx, c + dy] as [number, number]);
-      if (w.label) {
-        w.label.x += dx;
-        w.label.y += dy;
-      }
-    }
-    if (p.values) {
-      p.values.x += dx;
-      p.values.y += dy;
-    }
-    for (const l of p.callLabels ?? []) {
-      l.x += dx;
-      l.y += dy;
-    }
-    if (p.box) p.box = { ...p.box, x: p.box.x + dx, y: p.box.y + dy };
-    if (p.boxes) p.boxes = p.boxes.map((r) => ({ ...r, x: r.x + dx, y: r.y + dy }));
-  };
-  for (const b of bands) shiftPlan(b.plan, 0, b.top);
-  const gapAbove = (band: number): number => bands[band]!.top + M - BAND_GAP / 2;
-  const gapBelow = (band: number): number =>
-    bands[band]!.top + bands[band]!.plan.height - M + BAND_GAP / 2;
-  // 4. one card per object
-  const occ = new Map<string, { band: number; item: PlanItem }[]>();
-  bands.forEach((b, bi) => {
-    for (const it of b.plan.items) {
-      const l = occ.get(it.key);
-      if (l) l.push({ band: bi, item: it });
-      else occ.set(it.key, [{ band: bi, item: it }]);
-    }
-  });
-  const jogs = new Map<number, number>();
-  const nextJog = (y: number, band: number): number => {
-    const n = jogs.get(band) ?? 0;
-    jogs.set(band, n + 1);
-    return y - 14 + n * 6;
-  };
-  // A wire to a card that is drawn elsewhere runs through a gutter beside the columns, never over a card:
-  // out of the home card's side, along a lane to the gap above (or below) the layout, and in.
-  interface Job {
-    kind: 'in' | 'out';
-    wire: PlanWire;
-    home: PlanItem;
-    homeBand: number;
-    band: number;
-    gap: number; // y of the horizontal run in the gap
-    side: 'L' | 'R';
-    ey: number;
-    lane: 'FL' | 'M' | 'FR';
-  }
-  const jobs: Job[] = [];
-  for (const list of occ.values()) {
-    if (list.length < 2) continue;
-    const hosts = list.filter(
-      (o) =>
-        bands[o.band]!.nested &&
-        o.item.participant.role === 'owner' &&
-        o.item.participant.kind === 'instance',
-    );
-    if (new Set(hosts.map((h) => h.band)).size > 1) return null;
-    const home = hosts[0] ?? list[0]!;
-    for (const o of list) {
-      if (o === home) continue;
-      const p = o.item.participant;
-      if (o.band < home.band && p.role !== 'output' && p.role !== 'created') return null;
-      const band = bands[o.band]!.plan;
-      band.items.splice(band.items.indexOf(o.item), 1);
-      const below = home.band > o.band;
-      const gap = below
-        ? nextJog(gapBelow(o.band), -o.band - 1)
-        : nextJog(gapAbove(o.band), o.band);
-      band.wires = band.wires.filter((w) => {
-        // a wire the later call has to an object drawn above (or the earlier call from one drawn below) is not drawn
-        if (below ? w.from === o.item.key : w.to === o.item.key) return false;
-        if (below ? w.to === o.item.key : w.from === o.item.key)
-          jobs.push({
-            kind: below ? 'out' : 'in',
-            wire: w,
-            home: home.item,
-            homeBand: home.band,
-            band: o.band,
-            gap,
-            side: 'L',
-            ey: 0,
-            lane: 'FL',
-          });
-        return true;
-      });
-    }
-  }
-  // a stub (svl-17v): the wire of an object that another band draws, joined to that card the same way
-  const itemOf = (key: string): { band: number; item: PlanItem } | undefined => {
-    for (const [bi, b] of bands.entries()) {
-      const item = b.plan.items.find((i) => i.key === key);
-      if (item) return { band: bi, item };
-    }
-    return undefined;
-  };
-  for (const [bi, b] of bands.entries()) {
-    const here = new Set(b.plan.items.map((i) => i.key));
-    for (const w of b.plan.wires) {
-      if (jobs.some((j) => j.wire === w)) continue; // already joined to its home above
-      const stubIn = !w.from.startsWith('box') && !here.has(w.from);
-      const stubOut = !w.to.startsWith('box') && !here.has(w.to);
-      if (!stubIn && !stubOut) continue;
-      const home = itemOf(stubIn ? w.from : w.to);
-      if (!home) return null;
-      jobs.push({
-        kind: stubIn ? 'in' : 'out',
-        wire: w,
-        home: home.item,
-        homeBand: home.band,
-        band: bi,
-        gap: stubIn ? nextJog(gapAbove(bi), bi) : nextJog(gapBelow(bi), -bi - 1),
-        side: 'L',
-        ey: 0,
-        lane: 'FL',
-      });
-    }
-  }
-  // the cards and boxes a wire must not cross, by column
-  const obsOf = (c: 0 | 1): Rect[] =>
-    bands.flatMap((b, bi) =>
-      col(bi) !== c
-        ? []
-        : [...b.plan.items.map((i) => i.rect), ...(b.nested || !b.plan.box ? [] : [b.plan.box])],
-    );
-  const obs = [obsOf(0), obsOf(1)];
-  const clear = (side: 'L' | 'R', y: number, home: Rect, c: 0 | 1): boolean =>
-    !obs[c]!.some(
-      (r) =>
-        r !== home &&
-        r.y - 4 < y &&
-        y < r.y + r.h + 4 &&
-        (side === 'L' ? r.x < home.x : r.x + r.w > home.x + home.w),
-    );
-  for (const j of jobs) {
-    const hr = j.home.rect;
-    const hc = col(j.homeBand);
-    if (col(j.band) !== hc) {
-      // between the columns: out of the side of the home card that faces the other column
-      j.side = hc === 0 ? 'R' : 'L';
-      j.ey = hr.y + hr.h / 2;
-      j.lane = 'M';
-      continue;
-    }
-    const tries: ['L' | 'R', number][] = [];
-    for (const y of [hr.y + hr.h / 2, hr.y + 10, hr.y + hr.h - 10]) tries.push(['L', y], ['R', y]);
-    const pick = tries.find(([sd, y]) => clear(sd, y, hr, hc)) ?? tries[0]!;
-    j.side = pick[0];
-    j.ey = pick[1];
-    j.lane =
-      colsN === 1
-        ? j.side === 'L'
-          ? 'FL'
-          : 'FR'
-        : j.side === 'L'
-          ? hc === 0
-            ? 'FL'
-            : 'M'
-          : hc === 0
-            ? 'M'
-            : 'FR';
-  }
-  const laneStep = 8;
-  const count = (l: Job['lane']): number => jobs.filter((j) => j.lane === l).length;
-  const nL = count('FL');
-  const nM = count('M');
-  const nR = count('FR');
-  const gl = nL ? 12 + laneStep * nL : 0;
-  const c0 = bands.filter((_, bi) => col(bi) === 0);
-  const c1 = bands.filter((_, bi) => col(bi) === 1);
-  const w0 = bandW(c0);
-  const w1 = bandW(c1);
-  // make room for the gutters: column 0 moves right by the left one, column 1 beyond column 0 and the middle one
-  const gm = colsN === 2 ? Math.max(24, 12 + laneStep * nM) : 0;
-  const shift1 = gl + w0 + gm - 2 * M;
-  bands.forEach((b, bi) => shiftPlan(b.plan, col(bi) === 0 ? gl : shift1, 0));
-  const midLeft = gl + w0 - M;
-  const right = colsN === 2 ? shift1 + w1 : gl + w0;
-  const lanes = { FL: 0, M: 0, FR: 0 };
-  for (const j of jobs) {
-    const hr = j.home.rect;
-    const k = lanes[j.lane]++;
-    const lx =
-      j.lane === 'FL'
-        ? 6 + laneStep * k
-        : j.lane === 'M'
-          ? midLeft + 10 + laneStep * k
-          : right + 10 + laneStep * k;
-    const hx = j.side === 'L' ? hr.x : hr.x + hr.w;
-    const w = j.wire;
-    if (j.kind === 'in') {
-      // drop beside the slot's first segment, in the empty space the moved card left
-      const p0 = w.points[0]!;
-      const p1 = w.points[1] ?? p0;
-      const dx = p0[1] === p1[1] && p0[0] !== p1[0] ? (p0[0] + p1[0]) / 2 : p0[0];
-      w.points = [
-        [hx, j.ey],
-        [lx, j.ey],
-        [lx, j.gap],
-        [dx, j.gap],
-        [dx, p0[1]],
-        ...w.points.slice(1),
-      ];
-    } else {
-      const pl = w.points[w.points.length - 1]!;
-      w.points = [...w.points, [pl[0], j.gap], [lx, j.gap], [lx, j.ey], [hx, j.ey]];
-    }
-    if (w.from !== j.home.key && j.kind === 'in') w.from = j.home.key;
-    if (j.kind === 'out') w.to = j.home.key;
-  }
-  const gr = nR ? 12 + laneStep * nR : 0;
-  const contentH = Math.max(...bands.map((b) => b.top + bandH(b)));
-  // 5. the result
-  const items = bands.flatMap((b) => b.plan.items);
-  const wires = bands.flatMap((b) => b.plan.wires);
-  const planCalls: PlanCall[] = [];
-  const last = line.calls.length - 1;
-  for (const b of bands)
-    b.calls.forEach((k, j) => {
-      const rect = b.nested ? b.plan.boxes?.[j] : b.plan.box;
-      if (rect)
-        planCalls.push({
-          call: k,
-          node: line.calls[k]!.stage.node,
-          rect,
-          nested: b.nested,
-          current: k === last,
-          ...(b.plan.calleeBox ? { calleeBox: true as const } : {}),
-        });
-    });
-  const valuesAll = bands.flatMap((b) =>
-    b.plan.values ? [{ ...b.plan.values, call: b.calls[0] }] : [],
+  const p = planCalls(calls, size, mergedOf, log, opts);
+  if (p.calls!.some((c) => c.calleeBox)) p.calleeBox = true;
+  if (p.calls![p.calls!.length - 1]!.nested) p.nested = true;
+  return p;
+}
+
+/**
+ * The first `n` calls of a planned line (svl-waq): what has run, where it stands in the plan of the whole line,
+ * so no card moves as the line runs. A call's nesting and stubs depend only on earlier calls, so these are the
+ * cards and wires that planning the `n` calls alone would give. The canvas is the whole line's where that still
+ * reads at `FLOW.goodZoom` in the `pane`; else it is cut back to that size, or to what is shown if that is more,
+ * so the first steps of a long line are not drawn tiny (the zoom then changes as the line grows; positions do not).
+ */
+export function planPart(
+  plan: StagePlan,
+  line: LineStageModel,
+  n: number,
+  mergedOf: (p: StageParticipant) => boolean,
+  pane: Size = STAGE_PANE,
+): StagePlan {
+  if (!plan.calls || n >= plan.calls.length) return plan;
+  const shown = new Set(
+    line.calls.slice(0, n).flatMap((c) => c.stage.participants.map((p) => cardKey(p, mergedOf(p)))),
   );
-  const cur = planCalls.find((c) => c.current) ?? null;
-  const p: StagePlan = {
-    width: right + gr,
-    height: contentH + 2 * M,
-    box: cur ? cur.rect : null,
+  const calls = plan.calls
+    .filter((c) => c.call < n)
+    .map((c) => ({ ...c, current: c.call === n - 1 }));
+  const cur = calls[calls.length - 1]!;
+  const values = (plan.valuesAll ?? []).filter((v) => v.call! < n);
+  const items = plan.items.filter((i) => shown.has(i.key));
+  const wires = plan.wires.filter((w) => w.call! < n);
+  const callLabels = (plan.callLabels ?? []).filter((l) => l.call! < n);
+  // how far what is shown reaches
+  const rects = [...items.map((i) => i.rect), ...calls.map((c) => c.rect), ...values];
+  const xs = [
+    ...rects.map((r) => r.x + r.w),
+    ...wires.flatMap((w) => w.points.map(([x]) => x)),
+    ...wires.map((w) =>
+      w.label && w.label.anchor === 'start'
+        ? w.label.x + labelWidth(w.label.type, w.label.name)
+        : 0,
+    ),
+    ...callLabels.map((l) => l.x + l.text.length * 7.2 + 16),
+  ];
+  const ys = [
+    ...rects.map((r) => r.y + r.h),
+    ...wires.flatMap((w) => w.points.map(([, y]) => y)),
+    ...callLabels.map((l) => l.y + 8),
+  ];
+  const cut = (full: number, used: number[], room: number): number =>
+    Math.min(
+      full,
+      Math.max(Math.ceil(Math.max(...used)) + FLOW.margin, Math.floor(room / FLOW.goodZoom)),
+    );
+  const part: StagePlan = {
+    width: cut(plan.width, xs, pane.w),
+    height: cut(plan.height, ys, pane.h),
+    box: cur.rect,
     items,
     wires,
-    values: valuesAll[valuesAll.length - 1] ?? null,
-    valuesAll,
-    calls: planCalls,
-    callLabels: bands.flatMap((b) => b.plan.callLabels ?? []),
+    values: values[values.length - 1] ?? null,
+    valuesAll: values,
+    callLabels,
+    boxes: plan.boxes!.slice(0, n),
+    calls,
   };
-  if (bands.some((b) => b.plan.calleeBox)) p.calleeBox = true;
-  if (cur?.nested) p.nested = true;
-  return p;
+  if (calls.some((c) => c.calleeBox)) part.calleeBox = true;
+  if (cur.nested) part.nested = true;
+  return part;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1331,6 +785,11 @@ export function planLine(
 export interface TwoPaneOptions {
   onSelectNode?(id: string): void;
   onOpenDocs?(target: MethodDocTarget, nodeId: string): void;
+  /**
+   * The room the stage has at zoom 1 (px), asked at every step (svl-waq); `shelfW` is the width of the widest
+   * shelf card (the shelf is never narrower). Default: about a 1440 x 900 window's.
+   */
+  pane?(shelfW: number): Size | null;
   /** Text width in px (tests pass a fixed one). */
   measure?: Measure;
   elk?: ELK;
@@ -1570,6 +1029,15 @@ function pick<V>(rec: Record<string, V>, ids: ReadonlySet<string>): Record<strin
 const STAGEABLE = new Set<GNode['kind']>(['instance', 'import', 'def', 'call', 'expr', 'store']);
 let uid = 0;
 
+/** An expression or a store on the stage is cut to this many characters (the step's sentence says it whole). */
+export const STAGE_EXPR_MAX = 28;
+function stageNode(n: GNode): GNode {
+  if (n.kind === 'call') return { ...n, inPorts: [], outPorts: [] };
+  if (n.kind === 'expr' || n.kind === 'store')
+    return { ...n, text: cut(oneLine(n.text), STAGE_EXPR_MAX) };
+  return n;
+}
+
 /** An instance card on the stage and the shelf shows at most this many attribute rows (the last may be "… N more"). */
 export const MAX_CARD_ROWS = 6;
 /**
@@ -1606,14 +1074,25 @@ export async function mountTwoPane(
 
   // one ELK run for the size (and ports) of every box; the wires are drawn by `planStage`, not by ELK
   const attrRows = capAttrRows(attrRowsFor(model, log));
+  // svl-waq: the boxes of the stage (and the import and def cards) as this view draws them: a call box without its
+  // ports (the wires enter and leave at its sides and carry the parameter names), a long expression cut short
   const synth: GraphModel = {
     nodes: model.nodes
       .filter((n) => STAGEABLE.has(n.kind) && n.kind !== 'instance')
-      .map((n) => ({ ...n, parent: null }) as GNode),
+      .map((n) => stageNode({ ...n, parent: null } as GNode)),
     edges: [],
     steps: [],
   };
-  const laidBoxes: Laid = await layout(synth, { attrRows, measure: opts.measure, elk: opts.elk });
+  const boxModel: GraphModel = {
+    ...model,
+    nodes: model.nodes.map((n) => (n.kind === 'instance' ? n : stageNode(n))),
+  };
+  const laidBoxes: Laid = await layout(synth, {
+    attrRows,
+    measure: opts.measure,
+    elk: opts.elk,
+    stackModule: true,
+  });
   // Instance cards (svl-faf) are the full diagram's compound box: the instance with its method boxes inside
   // and the "more methods" row, laid out by the same code (`layout`, compact spacing). The method boxes
   // are stripped of their ports (no wires on the shelf) and chained top to bottom so they stack.
@@ -1668,12 +1147,9 @@ export async function mountTwoPane(
     const ln = laid.nodes[id];
     return ln ? { w: ln.w, h: ln.h } : { w: 60, h: 24 };
   };
-  const boxSize = (id: string): BoxSize => {
-    const ln = laid.nodes[id];
-    const ports: Record<string, number> = {};
-    if (ln) for (const [k, p] of Object.entries(ln.ports)) ports[k] = p.x - ln.x;
-    return { ...visualSize(id), ports };
-  };
+  const boxSize = (id: string): BoxSize => visualSize(id);
+
+  const shelfW = Math.max(0, ...entries.map((e) => visualSize(e.node).w + CARD_PAD.l + CARD_PAD.r));
 
   const packages = nodePackages(model, log);
   const root = el(doc, 'div', 'md-twopane');
@@ -1794,7 +1270,7 @@ export async function mountTwoPane(
       for (const k of methodsOf.get(node) ?? [])
         if (laidCards.nodes[k.id]) nodes[k.id] = shift(laidCards.nodes[k.id]!);
       ctl = mount(wrap, mountOpts);
-      ctl.setGraph(instIds.has(node) ? cardModel : model, {
+      ctl.setGraph(instIds.has(node) ? cardModel : boxModel, {
         width: size.w + CARD_PAD.l + CARD_PAD.r,
         height: size.h + CARD_PAD.t + CARD_PAD.b,
         nodes,
@@ -1900,20 +1376,22 @@ export async function mountTwoPane(
       c.setAttribute('role', 'group');
       chipEls.set(key, c);
     }
-    const label = p.chip
-      ? `${p.chip.type}${p.chip.shape ? ` (${p.chip.shape.join(', ')})` : ''}`
-      : 'temporary';
-    c.textContent = `temporary: ${label}`;
+    const label = chipLabel(p) || 'temporary';
+    c.replaceChildren(
+      el(doc, 'span', 'md-chipcard-cue', 'temporary: '),
+      el(doc, 'span', '', label),
+    );
     c.setAttribute('aria-label', `temporary ${label}, not named`);
     tagChip(c, p, log);
     return c;
   };
-  const chipSize = (p: StageParticipant): Size => {
-    const label = p.chip
-      ? `${p.chip.type}${p.chip.shape ? ` (${p.chip.shape.join(', ')})` : ''}`
-      : '';
-    return { w: Math.ceil(`temporary: ${label}`.length * 7.2) + 20, h: 26 };
-  };
+  const chipLabel = (p: StageParticipant): string =>
+    p.chip ? `${p.chip.type}${p.chip.shape ? ` (${p.chip.shape.join(', ')})` : ''}` : '';
+  // two lines, `temporary:` over the type, so a chain of calls stays narrow
+  const chipSize = (p: StageParticipant): Size => ({
+    w: Math.ceil(Math.max(chipLabel(p).length, 'temporary: '.length - 1) * 7.2) + 20,
+    h: 36,
+  });
 
   // FLIP: running animations are cancelled when the next step starts. The DOM already holds the final state
   // (an animation only offsets it), so cancelling "finishes it instantly".
@@ -2149,22 +1627,14 @@ export async function mountTwoPane(
           laid.nodes[sg.node]
         ))
           return null;
-        // svl-u3v: a call whose callee block is certain is drawn as that block's card, with the call's ports
-        // on its top and bottom edges (spread evenly, as the call box spreads them) and its name beside it
+        // svl-u3v: a call whose callee block is certain is drawn as that block's card, with the call's name under it
         const cp = sg.participants.find(
           (p) => p.role === 'callee' && (p.kind === 'import' || p.kind === 'def'),
         );
         const cn = byId.get(sg.node);
         if (calleeOk && cp && cn?.kind === 'call' && laid.nodes[cp.node]) {
-          const sz = visualSize(cp.node);
-          const spread = (ids: string[]): Record<string, number> =>
-            Object.fromEntries(ids.map((id, k) => [id, (sz.w * (k + 1)) / (ids.length + 1)]));
           return {
-            ...sz,
-            ports: {
-              ...spread(cn.inPorts.map((q) => q.id)),
-              ...spread(cn.outPorts.map((q) => q.id)),
-            },
+            ...visualSize(cp.node),
             callee: true,
             // the call's name, unless the card already says it (`train_test_split`, `LinearRegression`)
             ...((byId.get(cp.node) as { name?: string } | undefined)?.name !== cn.name
@@ -2175,11 +1645,33 @@ export async function mountTwoPane(
         return boxSize(sg.node);
       };
       // svl-qol: every call of the line that has run stays; a line of one call is laid out as before
-      if (line && line.calls.length > 1)
-        plan = planLine(line, sizeOf, boxOf, (sg) => nestedFor(sg), merged, log);
-      if (!plan) {
-        const inner = nestedFor(stage);
-        plan = planStage(stage, sizeOf, inner ? null : boxOf(stage), merged, log, inner);
+      // svl-waq: a line is planned as far as it is known to run, and shown as far as it has run
+      const end = line ? lineEnd(model, log, current) : current;
+      const whole = end > current ? lineStageAt(model, log, end) : line;
+      try {
+        const planOpts: StageOptions = {
+          pane: opts.pane?.(shelfW) ?? null,
+          nameOf: (p) => {
+            const n = byId.get(p.node);
+            return p.kind === 'instance' && n?.kind === 'instance'
+              ? (n.varName ?? n.className)
+              : (p.param ?? '');
+          },
+        };
+        const planOf = (l: LineStageModel): StagePlan | null =>
+          planLine(l, sizeOf, boxOf, (sg) => nestedFor(sg), merged, log, planOpts);
+        // svl-qol: every call of the line that has run stays; a line of one call is laid out as before
+        if (line && whole && whole.calls.length > 1) {
+          const all = planOf(whole);
+          if (all)
+            plan = planPart(all, whole, line.calls.length, merged, planOpts.pane ?? undefined);
+          else if (line.calls.length > 1) plan = planOf(line);
+        }
+        plan ??= planStage(stage, sizeOf, boxOf(stage), merged, log, nestedFor(stage), planOpts);
+      } catch (e) {
+        // a layout bug must not take the page down: the step's cards in one row, without boxes or wires
+        console.error('The stage could not be laid out', e);
+        plan = planStage(stage, sizeOf, null, merged, log);
       }
       for (const it of plan.items)
         onStage.set(it.key, { card: stageCardOf(it.participant), item: it });
@@ -2995,7 +2487,15 @@ export async function mountTwoPane(
     wiresSvg.append(defs);
     for (const w of plan.wires) {
       // an owner line has no graph edge and no arrow; a wire to a value card without an edge is still a wire
-      const g = sv(doc, 'g', {}, w.edge === null && !w.arrow ? 'md-edge md-owner-line' : 'md-edge');
+      // svl-waq: the wires of earlier calls of the line are quieter
+      const cur = plan.calls?.find((c) => c.current)?.call;
+      const past = w.call !== undefined && cur !== undefined && w.call < cur;
+      const g = sv(
+        doc,
+        'g',
+        {},
+        `md-edge${w.edge === null && !w.arrow ? ' md-owner-line' : ''}${past ? ' md-past-wire' : ''}`,
+      );
       if (w.edge !== null) g.dataset.edge = w.edge;
       const wk = `${w.from}>${w.to}`;
       g.dataset.wire = wk;
@@ -3051,7 +2551,7 @@ export async function mountTwoPane(
       blk.setAttribute('role', 'list');
       blk.setAttribute(
         'aria-label',
-        b.call !== undefined && lineNow
+        b.call !== undefined && lineNow && lineNow.calls.length > 1
           ? `Values, call ${b.call + 1} of ${lineNow.calls.length}`
           : 'Values',
       );

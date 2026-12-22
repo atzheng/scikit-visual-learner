@@ -606,6 +606,19 @@ const objectKey = (p: StageParticipant): string =>
       : p.node;
 
 /**
+ * The last step of the line group that `step` belongs to, as far as the model knows (a streaming run: so far).
+ * `step` itself for a step in no group.
+ */
+export function lineEnd(model: GraphModel, log: EventLog, step: number): number {
+  const { start } = groupIndex(model, log);
+  const s = Number.isNaN(step) ? 0 : Math.max(0, Math.min(model.steps.length, Math.trunc(step)));
+  if (s === 0) return 0;
+  let end = s;
+  while (end < start.length && start[end] === start[s - 1]) end++;
+  return end;
+}
+
+/**
  * The stage of a line group at `step` (svl-qol): consecutive steps whose events lie in the same source lines
  * (spans that overlap; statements joined by `;` on one line are one group) form a group, and the group's calls up to the current one all stay on the stage. A site
  * that already ran in the group starts a new group (the next pass of a loop over one line). Steps that draw

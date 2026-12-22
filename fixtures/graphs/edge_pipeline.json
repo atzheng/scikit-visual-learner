@@ -1,0 +1,1045 @@
+{
+  "nodes": [
+    {
+      "id": "m:6w14qy.0.lg6rbl",
+      "kind": "import",
+      "parent": null,
+      "order": 400000,
+      "name": "pd",
+      "source": "pandas",
+      "site": 13,
+      "executions": [
+        {
+          "i": 0,
+          "ret": 0,
+          "inputs": {},
+          "outputs": {},
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "m:vmonvx.0.19orjc3",
+      "kind": "import",
+      "parent": null,
+      "order": 500000,
+      "name": "Pipeline",
+      "source": "sklearn.pipeline",
+      "site": 14,
+      "executions": [
+        {
+          "i": 1,
+          "ret": 1,
+          "inputs": {},
+          "outputs": {},
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "m:d7veb6.0.c0m4o",
+      "kind": "import",
+      "parent": null,
+      "order": 600000,
+      "name": "StandardScaler",
+      "source": "sklearn.preprocessing",
+      "site": 15,
+      "executions": [
+        {
+          "i": 2,
+          "ret": 2,
+          "inputs": {},
+          "outputs": {},
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "m:bv2yxp.0.cssmbx",
+      "kind": "import",
+      "parent": null,
+      "order": 700000,
+      "name": "SVC",
+      "source": "sklearn.svm",
+      "site": 16,
+      "executions": [
+        {
+          "i": 3,
+          "ret": 3,
+          "inputs": {},
+          "outputs": {},
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "n:wcu5tk.0",
+      "kind": "call",
+      "mergeKey": "s0",
+      "name": "read_csv",
+      "module": "pandas",
+      "parent": null,
+      "order": 900005,
+      "executions": [
+        {
+          "i": 4,
+          "ret": 4,
+          "inputs": {},
+          "outputs": {
+            "out:0": "v0.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false,
+          "callee": "m:6w14qy.0.lg6rbl"
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:filepath_or_buffer",
+          "param": "filepath_or_buffer",
+          "typeLabel": "",
+          "nameLabel": null,
+          "constText": "filepath_or_buffer = \"listings.csv\""
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "student": false,
+      "importedFrom": "pandas"
+    },
+    {
+      "id": "n:m1pltk3k@i:wcu5tk.0",
+      "kind": "call",
+      "mergeKey": "s1",
+      "name": "DataFrame.dropna",
+      "module": "pandas",
+      "parent": null,
+      "order": 900005,
+      "executions": [
+        {
+          "i": 5,
+          "ret": 5,
+          "inputs": {
+            "in:self": "v0.0"
+          },
+          "outputs": {
+            "out:0": "v1.0"
+          },
+          "count": 1,
+          "owner": "v0.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:self",
+          "param": "self",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": "df"
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "i:wehbtt.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 900005,
+      "className": "DF",
+      "varName": "df",
+      "createdAt": 5,
+      "createdBy": "n:m1pltk3k@i:wcu5tk.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 5,
+          "token": "v1.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "x:f2rqav.0",
+      "kind": "expr",
+      "parent": null,
+      "order": 1000000,
+      "text": "df[[\"beds\", \"baths\", \"sqft\"]]",
+      "executions": [
+        {
+          "i": 6,
+          "ret": 6,
+          "inputs": {
+            "in:df": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v2.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "i:f2rqav.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1000000,
+      "className": "DF",
+      "varName": "X",
+      "createdAt": 6,
+      "createdBy": "x:f2rqav.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 6,
+          "token": "v2.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "x:baf3pv.0",
+      "kind": "expr",
+      "parent": null,
+      "order": 1100000,
+      "text": "df[\"price\"] > df[\"price\"].median()",
+      "executions": [
+        {
+          "i": 9,
+          "ret": 9,
+          "inputs": {
+            "in:df": "v1.0",
+            "in:df[\"price\"].median": "s0"
+          },
+          "outputs": {
+            "out:0": "v4.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "i:baf3pv.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1100000,
+      "className": "Series",
+      "varName": "y",
+      "createdAt": 9,
+      "createdBy": "x:baf3pv.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 9,
+          "token": "v4.0",
+          "kind": "new"
+        }
+      ]
+    },
+    {
+      "id": "x:1nxnw93.0~u7kfkb",
+      "kind": "expr",
+      "parent": null,
+      "order": 1100018,
+      "text": "df[\"price\"]",
+      "executions": [
+        {
+          "i": 7,
+          "ret": 7,
+          "inputs": {
+            "in:df": "v1.0"
+          },
+          "outputs": {
+            "out:0": "v3.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "n:mx41nfw@i:1nxnw93.0~u7kfkb",
+      "kind": "call",
+      "mergeKey": "s4",
+      "name": "Series.median",
+      "module": "pandas",
+      "parent": null,
+      "order": 1100018,
+      "executions": [
+        {
+          "i": 8,
+          "ret": 8,
+          "inputs": {
+            "in:self": "v3.0"
+          },
+          "outputs": {
+            "out:0": "s0"
+          },
+          "count": 1,
+          "owner": "v3.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:self",
+          "param": "self",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "float64",
+          "nameLabel": null
+        }
+      ],
+      "student": false
+    },
+    {
+      "id": "x:1m4lptt.0~2ruef4",
+      "kind": "expr",
+      "parent": null,
+      "order": 1200007,
+      "text": "[(\"scaler\", StandardScaler()), (\"svc\", SVC())]",
+      "executions": [
+        {
+          "i": 12,
+          "ret": 12,
+          "inputs": {
+            "in:StandardScaler": "v5.0",
+            "in:SVC": "v6.0"
+          },
+          "outputs": {
+            "out:0": "v7.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false
+        }
+      ]
+    },
+    {
+      "id": "n:1m4lptt.0",
+      "kind": "call",
+      "mergeKey": "s8",
+      "name": "Pipeline",
+      "module": "sklearn.pipeline",
+      "parent": null,
+      "order": 1200007,
+      "executions": [
+        {
+          "i": 13,
+          "ret": 13,
+          "inputs": {
+            "in:steps": "v7.0"
+          },
+          "outputs": {
+            "out:0": "v8.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false,
+          "callee": "m:vmonvx.0.19orjc3"
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:steps",
+          "param": "steps",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": "pipe"
+        }
+      ],
+      "student": false,
+      "importedFrom": "sklearn.pipeline"
+    },
+    {
+      "id": "i:1m4lptt.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1200007,
+      "className": "Pipeline",
+      "varName": "pipe",
+      "createdAt": 13,
+      "createdBy": "n:1m4lptt.0",
+      "params": [
+        {
+          "name": "steps",
+          "text": "list[2]"
+        }
+      ],
+      "versions": [
+        {
+          "i": 13,
+          "token": "v8.0",
+          "kind": "new"
+        },
+        {
+          "i": 14,
+          "token": "v8.1",
+          "kind": "mutate"
+        }
+      ]
+    },
+    {
+      "id": "n:vztsot.0",
+      "kind": "call",
+      "mergeKey": "s6",
+      "name": "StandardScaler",
+      "module": "sklearn.preprocessing._data",
+      "parent": null,
+      "order": 1200028,
+      "executions": [
+        {
+          "i": 10,
+          "ret": 10,
+          "inputs": {},
+          "outputs": {
+            "out:0": "v5.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false,
+          "callee": "m:d7veb6.0.c0m4o"
+        }
+      ],
+      "inPorts": [],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "student": false,
+      "importedFrom": "sklearn.preprocessing"
+    },
+    {
+      "id": "i:vztsot.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1200028,
+      "className": "StandardScaler",
+      "varName": null,
+      "createdAt": 10,
+      "createdBy": "n:vztsot.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 10,
+          "token": "v5.0",
+          "kind": "new"
+        },
+        {
+          "i": 14,
+          "token": "v5.1",
+          "kind": "mutate"
+        }
+      ]
+    },
+    {
+      "id": "n:ao68pg.0",
+      "kind": "call",
+      "mergeKey": "s7",
+      "name": "SVC",
+      "module": "sklearn.svm._classes",
+      "parent": null,
+      "order": 1200055,
+      "executions": [
+        {
+          "i": 11,
+          "ret": 11,
+          "inputs": {},
+          "outputs": {
+            "out:0": "v6.0"
+          },
+          "count": 1,
+          "owner": null,
+          "error": null,
+          "interrupted": false,
+          "callee": "m:bv2yxp.0.cssmbx"
+        }
+      ],
+      "inPorts": [],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "student": false,
+      "importedFrom": "sklearn.svm"
+    },
+    {
+      "id": "i:ao68pg.0",
+      "kind": "instance",
+      "parent": null,
+      "order": 1200055,
+      "className": "SVC",
+      "varName": null,
+      "createdAt": 11,
+      "createdBy": "n:ao68pg.0",
+      "params": [],
+      "versions": [
+        {
+          "i": 11,
+          "token": "v6.0",
+          "kind": "new"
+        },
+        {
+          "i": 14,
+          "token": "v6.1",
+          "kind": "mutate"
+        }
+      ]
+    },
+    {
+      "id": "n:mpxdyou@i:1m4lptt.0",
+      "kind": "call",
+      "mergeKey": "s10",
+      "name": "Pipeline.fit",
+      "module": "sklearn.pipeline",
+      "parent": "i:1m4lptt.0",
+      "order": 1300000,
+      "executions": [
+        {
+          "i": 14,
+          "ret": 14,
+          "inputs": {
+            "in:X": "v2.0",
+            "in:y": "v4.0"
+          },
+          "outputs": {},
+          "count": 1,
+          "owner": "v8.0",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:X",
+          "param": "X",
+          "typeLabel": "",
+          "nameLabel": null
+        },
+        {
+          "id": "in:y",
+          "param": "y",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [],
+      "student": false
+    },
+    {
+      "id": "n:m1j2d5yj@i:1m4lptt.0",
+      "kind": "call",
+      "mergeKey": "s11",
+      "name": "Pipeline.score",
+      "module": "sklearn.pipeline",
+      "parent": "i:1m4lptt.0",
+      "order": 1400006,
+      "executions": [
+        {
+          "i": 15,
+          "ret": 15,
+          "inputs": {
+            "in:X": "v2.0",
+            "in:y": "v4.0"
+          },
+          "outputs": {
+            "out:0": "s48"
+          },
+          "count": 1,
+          "owner": "v8.1",
+          "error": null,
+          "interrupted": false
+        }
+      ],
+      "inPorts": [
+        {
+          "id": "in:X",
+          "param": "X",
+          "typeLabel": "",
+          "nameLabel": null
+        },
+        {
+          "id": "in:y",
+          "param": "y",
+          "typeLabel": "",
+          "nameLabel": null
+        }
+      ],
+      "outPorts": [
+        {
+          "id": "out:0",
+          "param": "0",
+          "typeLabel": "float",
+          "nameLabel": null
+        }
+      ],
+      "student": false
+    }
+  ],
+  "edges": [
+    {
+      "id": "f:i:wcu5tk.0",
+      "from": {
+        "node": "n:wcu5tk.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "n:m1pltk3k@i:wcu5tk.0",
+        "port": "in:self"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 5,
+          "token": "v0.0"
+        }
+      ],
+      "nameLabel": null,
+      "chip": {
+        "node": "i:wcu5tk.0",
+        "token": "v0.0",
+        "type": "DF",
+        "shape": [
+          500,
+          7
+        ]
+      }
+    },
+    {
+      "id": "f:i:1nxnw93.0~u7kfkb",
+      "from": {
+        "node": "x:1nxnw93.0~u7kfkb",
+        "port": null
+      },
+      "to": {
+        "node": "n:mx41nfw@i:1nxnw93.0~u7kfkb",
+        "port": "in:self"
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 8,
+          "token": "v3.0"
+        }
+      ],
+      "nameLabel": null,
+      "chip": {
+        "node": "i:1nxnw93.0~u7kfkb",
+        "token": "v3.0",
+        "type": "Series",
+        "shape": [
+          471
+        ]
+      }
+    },
+    {
+      "id": "f:i:1m4lptt.0~2ruef4",
+      "from": {
+        "node": "x:1m4lptt.0~2ruef4",
+        "port": null
+      },
+      "to": {
+        "node": "n:1m4lptt.0",
+        "port": "in:steps"
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 13,
+          "token": "v7.0"
+        }
+      ],
+      "nameLabel": null,
+      "chip": {
+        "node": "i:1m4lptt.0~2ruef4",
+        "token": "v7.0",
+        "type": "list[2]",
+        "shape": null
+      }
+    },
+    {
+      "id": "e:i:f2rqav.0.>n:mpxdyou@i:1m4lptt.0.in:X",
+      "from": {
+        "node": "i:f2rqav.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:mpxdyou@i:1m4lptt.0",
+        "port": "in:X"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 14,
+          "token": "v2.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:baf3pv.0.>n:mpxdyou@i:1m4lptt.0.in:y",
+      "from": {
+        "node": "i:baf3pv.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:mpxdyou@i:1m4lptt.0",
+        "port": "in:y"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 14,
+          "token": "v4.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:f2rqav.0.>n:m1j2d5yj@i:1m4lptt.0.in:X",
+      "from": {
+        "node": "i:f2rqav.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:m1j2d5yj@i:1m4lptt.0",
+        "port": "in:X"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 15,
+          "token": "v2.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:baf3pv.0.>n:m1j2d5yj@i:1m4lptt.0.in:y",
+      "from": {
+        "node": "i:baf3pv.0",
+        "port": null
+      },
+      "to": {
+        "node": "n:m1j2d5yj@i:1m4lptt.0",
+        "port": "in:y"
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 15,
+          "token": "v4.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:wehbtt.0.>x:f2rqav.0.",
+      "from": {
+        "node": "i:wehbtt.0",
+        "port": null
+      },
+      "to": {
+        "node": "x:f2rqav.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 6,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:wehbtt.0.>x:1nxnw93.0~u7kfkb.",
+      "from": {
+        "node": "i:wehbtt.0",
+        "port": null
+      },
+      "to": {
+        "node": "x:1nxnw93.0~u7kfkb",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 7,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:wehbtt.0.>x:baf3pv.0.",
+      "from": {
+        "node": "i:wehbtt.0",
+        "port": null
+      },
+      "to": {
+        "node": "x:baf3pv.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 9,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:mx41nfw@i:1nxnw93.0~u7kfkb.out:0>x:baf3pv.0.",
+      "from": {
+        "node": "n:mx41nfw@i:1nxnw93.0~u7kfkb",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "x:baf3pv.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 9,
+          "token": "s0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:vztsot.0.>x:1m4lptt.0~2ruef4.",
+      "from": {
+        "node": "i:vztsot.0",
+        "port": null
+      },
+      "to": {
+        "node": "x:1m4lptt.0~2ruef4",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 12,
+          "token": "v5.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:i:ao68pg.0.>x:1m4lptt.0~2ruef4.",
+      "from": {
+        "node": "i:ao68pg.0",
+        "port": null
+      },
+      "to": {
+        "node": "x:1m4lptt.0~2ruef4",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 12,
+          "token": "v6.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:m1pltk3k@i:wcu5tk.0.out:0>i:wehbtt.0.",
+      "from": {
+        "node": "n:m1pltk3k@i:wcu5tk.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:wehbtt.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 5,
+          "token": "v1.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:x:f2rqav.0.>i:f2rqav.0.",
+      "from": {
+        "node": "x:f2rqav.0",
+        "port": null
+      },
+      "to": {
+        "node": "i:f2rqav.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 6,
+          "token": "v2.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:x:baf3pv.0.>i:baf3pv.0.",
+      "from": {
+        "node": "x:baf3pv.0",
+        "port": null
+      },
+      "to": {
+        "node": "i:baf3pv.0",
+        "port": null
+      },
+      "dashed": true,
+      "uses": [
+        {
+          "i": 9,
+          "token": "v4.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:vztsot.0.out:0>i:vztsot.0.",
+      "from": {
+        "node": "n:vztsot.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:vztsot.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 10,
+          "token": "v5.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:ao68pg.0.out:0>i:ao68pg.0.",
+      "from": {
+        "node": "n:ao68pg.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:ao68pg.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 11,
+          "token": "v6.0"
+        }
+      ],
+      "nameLabel": null
+    },
+    {
+      "id": "e:n:1m4lptt.0.out:0>i:1m4lptt.0.",
+      "from": {
+        "node": "n:1m4lptt.0",
+        "port": "out:0"
+      },
+      "to": {
+        "node": "i:1m4lptt.0",
+        "port": null
+      },
+      "dashed": false,
+      "uses": [
+        {
+          "i": 13,
+          "token": "v8.0"
+        }
+      ],
+      "nameLabel": null
+    }
+  ],
+  "steps": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "folded": 3
+}
