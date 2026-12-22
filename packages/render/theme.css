@@ -633,7 +633,6 @@ g[data-doc-attr]:focus-visible > .md-docs-btn {
   align-items: center;
   flex-direction: row;
   justify-content: center;
-  gap: 6px;
   border: 1.5px dashed var(--md-inst-stroke);
   border-radius: 15px;
   color: var(--md-text-muted);
@@ -649,12 +648,6 @@ g[data-doc-attr]:focus-visible > .md-docs-btn {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.md-slot-ph-text {
-  flex: none;
-}
-.md-slot-ph-text::before {
-  content: '· ';
 }
 .md-slot-cap {
   text-align: center;
