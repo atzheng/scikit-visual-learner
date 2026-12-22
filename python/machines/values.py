@@ -30,12 +30,27 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any, Literal
 
+from .static import (
+    MISSING,
+    declared_module,
+    exact_str,
+    instance_dict,
+    mro_of,
+    namespace_of,
+    real_subclass,
+    renames_instances,
+    static_attr,
+    type_name,
+    type_qualname,
+)
+
 __all__ = ["ValueTable"]
 
 Kind = Literal["scalar", "label", "reference"]
 
 _BASIC_SCALARS = (int, float, complex, bool, str, bytes, type(None), type(Ellipsis))
-_SIMPLE_TYPES = frozenset(_BASIC_SCALARS)
+# by id: looking a type up in a set would run a metaclass `__hash__`
+_SIMPLE_IDS = frozenset(map(id, _BASIC_SCALARS))
 _LABEL_TYPES = (
     types.FunctionType,
     types.BuiltinFunctionType,
@@ -92,23 +107,35 @@ def _strip_addresses(s: str) -> str:
     return _ANGLE.sub(lambda m: _ADDRESS.sub("", m.group()), s)
 
 
+class _Repr(reprlib.Repr):
+    """`reprlib.repr` that reads no `__name__` property of a student's metaclass."""
+
+    def repr1(self, x: Any, level: int) -> str:
+        if renames_instances(type(type(x))):
+            return self.repr_instance(x, level)
+        return super().repr1(x, level)
+
+
+_short_repr = _Repr().repr
+
+
 def _cell(x: Any) -> str:
     """Format one preview cell: str(), NaN shown as NaN, at most 40 characters."""
-    if isinstance(x, float) and x != x:
+    if issubclass(type(x), float) and x != x:
         return "NaN"
     try:
         s = str(x)
     except Exception:
-        s = f"<{type(x).__name__}>"
-    return _clip(s if isinstance(x, str) else _strip_addresses(s))
+        s = f"<{type_name(type(x))}>"
+    return _clip(s if issubclass(type(x), str) else _strip_addresses(s))
 
 
 def _repr(obj: Any) -> str:
     try:
-        s = reprlib.repr(obj)
+        s = _short_repr(obj)
     except Exception:
-        s = f"<{type(obj).__name__}>"
-    return _clip(s if isinstance(obj, str) else _strip_addresses(s))
+        s = f"<{type_name(type(obj))}>"
+    return _clip(s if issubclass(type(obj), str) else _strip_addresses(s))
 
 
 def _key(x: Any) -> tuple[Any, ...]:
@@ -116,7 +143,7 @@ def _key(x: Any) -> tuple[Any, ...]:
 
     Simple scalars compare by value, weakref-able objects by a weakref, others by id and type.
     """
-    if type(x) in _SIMPLE_TYPES:
+    if id(type(x)) in _SIMPLE_IDS:
         return ("v", x)
     try:
         return ("w", weakref.ref(x))
@@ -131,7 +158,7 @@ def _same_item(a: tuple[Any, ...], b: tuple[Any, ...]) -> bool:
         x = a[1]()
         return x is not None and x is b[1]()
     if a[0] == "i":
-        return a[1:] == b[1:]
+        return a[1] == b[1] and a[2] is b[2]
     x, y = a[1], b[1]
     if x is y:
         return True
@@ -166,7 +193,7 @@ _ROUTINES = (
 
 
 def _first_doc_line(doc: object) -> str:
-    if not isinstance(doc, str):
+    if not issubclass(type(doc), str):
         return ""
     for line in doc.splitlines():
         if line.strip():
@@ -182,41 +209,20 @@ def _class_methods(cls: type) -> list[dict[str, str]]:
     """
     seen: set[str] = set()
     found: dict[str, str] = {}
-    try:
-        mro = type.__getattribute__(cls, "__mro__")
-    except Exception:
-        return []
-    for klass in mro:
-        try:
-            members = list(type.__getattribute__(klass, "__dict__").items())
-        except Exception:
-            continue
+    for klass in mro_of(cls):
+        members = list(namespace_of(klass).items())
         for name, raw in members:
             if not isinstance(name, str) or name in seen:
                 continue
             seen.add(name)  # the nearest definition wins, even a non-callable one
             if name.startswith("_"):
                 continue
-            fn = raw.__func__ if type(raw) in (staticmethod, classmethod) else raw
-            if not isinstance(fn, _ROUTINES):
+            wrapped = type(raw) is staticmethod or type(raw) is classmethod
+            fn = raw.__func__ if wrapped else raw
+            if not issubclass(type(fn), _ROUTINES):
                 continue  # properties, other descriptors, data
             found[name] = _first_doc_line(getattr(fn, "__doc__", None))
     return [{"name": n, "doc": found[n]} for n in sorted(found)[:_MAX_METHODS]]
-
-
-def _class_namespace(cls: type) -> Any:
-    """A class's own ``__dict__``, past anything its metaclass defines."""
-    return type.__dict__["__dict__"].__get__(cls)
-
-
-def declared_module(cls: type) -> str | None:
-    """What ``cls.__module__`` says, read without running student code: ``type``'s own descriptor
-    (never a metaclass property), and only an exact ``str``. Use this, not ``cls.__module__``."""
-    try:
-        module = type.__dict__["__module__"].__get__(cls)
-    except Exception:
-        return None
-    return module if type(module) is str else None
 
 
 def class_module(cls: type) -> str | None:
@@ -234,7 +240,7 @@ def class_module(cls: type) -> str | None:
     try:
         if module == "__main__":
             return module  # student code; also the classes made inside student functions
-        qualname = type.__dict__["__qualname__"].__get__(cls)
+        qualname = type_qualname(cls)
         mod = sys.modules.get(module)
         if type(qualname) is not str or not issubclass(type(mod), types.ModuleType):
             return None
@@ -243,10 +249,15 @@ def class_module(cls: type) -> str | None:
         for part in rest:
             if not issubclass(type(found), type):
                 return None
-            found = _class_namespace(found).get(part)
+            found = namespace_of(found).get(part)
         return module if found is cls else None
     except Exception:
         return None
+
+
+def _is_sparse(sp: Any, t: type) -> bool:
+    """`sp.issparse`, by the type alone."""
+    return real_subclass(t, sp.sparray) or real_subclass(t, sp.spmatrix)
 
 
 class ValueTable:
@@ -276,7 +287,7 @@ class ValueTable:
         self.values: dict[str, dict[str, Any]] = {}
         self._new: dict[str, dict[str, Any]] = {}
         self._preview_used = 0
-        self._methods_done: set[type] = set()  # classes whose summary already carries methods
+        self._methods_done: dict[int, type] = {}  # classes whose summary already carries methods
 
     # -- re-entry ---------------------------------------------------------------------------
 
@@ -297,21 +308,21 @@ class ValueTable:
 
     def classify(self, obj: Any) -> Kind:
         t = type(obj)
-        if t in _SIMPLE_TYPES:
+        if id(t) in _SIMPLE_IDS:
             return "scalar"
-        if isinstance(obj, _BASIC_SCALARS):
+        if issubclass(t, _BASIC_SCALARS):
             return "scalar"
-        if isinstance(obj, _LABEL_TYPES):
+        if issubclass(t, _LABEL_TYPES):
             return "label"
         np = _mod("numpy")
         if np is not None:
-            if isinstance(obj, np.generic):
+            if issubclass(t, np.generic):
                 return "scalar"
-            if isinstance(obj, np.ufunc):
+            if issubclass(t, np.ufunc):
                 return "label"
         pd = _mod("pandas")
-        if pd is not None and isinstance(
-            obj,
+        if pd is not None and issubclass(
+            t,
             (pd.Timestamp, pd.Timedelta, pd.Period, type(pd.NA), type(pd.NaT)),
         ):
             return "scalar"
@@ -330,11 +341,11 @@ class ValueTable:
         if declared_module(t) == "__main__":
             return True
         base = _mod("sklearn.base")
-        if base is not None and isinstance(obj, base.BaseEstimator):
+        if base is not None and real_subclass(t, base.BaseEstimator):
             return True
         if self.machine_classes:
-            for c in t.__mro__:
-                if f"{declared_module(c)}.{c.__qualname__}" in self.machine_classes:
+            for c in mro_of(t):
+                if f"{declared_module(c)}.{type_qualname(c)}" in self.machine_classes:
                     return True
         return False
 
@@ -364,11 +375,14 @@ class ValueTable:
 
     def _retain(self, obj: Any) -> None:
         """Keep an unweakrefable object alive (so its id stays valid), within a bound."""
-        try:
-            # shallow size plus the fingerprint's per-item keys (about 100 bytes each)
-            size = sys.getsizeof(obj) + _KEY_BYTES * len(obj)
-        except Exception:
-            size = 64
+        size = 64
+        t = type(obj)
+        for base in (list, dict, set, tuple, frozenset, bytearray):
+            if issubclass(t, base):  # the base's own methods: no `__len__` of the student's
+                # shallow size plus the fingerprint's per-item keys (about 100 bytes each)
+                shallow = sys.getsizeof(obj) if t is base else base.__sizeof__(obj)
+                size = shallow + _KEY_BYTES * base.__len__(obj)
+                break
         self._keep[id(obj)] = (obj, size)
         self._keep_bytes += size
         while len(self._keep) > 1 and (
@@ -430,8 +444,9 @@ class ValueTable:
     def _fingerprint_unsafe(self, obj: Any) -> Any:
         pd = _mod("pandas")
         np = _mod("numpy")
+        t = type(obj)
         if pd is not None:
-            if isinstance(obj, pd.DataFrame):
+            if issubclass(t, pd.DataFrame):
                 rows, cols = obj.shape
                 struct = (
                     "df",
@@ -441,7 +456,7 @@ class ValueTable:
                     self._pandas_hash(pd, obj) if self._hash_ok(rows * cols) else None,
                 )
                 return (struct, ())
-            if isinstance(obj, pd.Series):
+            if issubclass(t, pd.Series):
                 struct = (
                     "series",
                     obj.shape,
@@ -450,7 +465,7 @@ class ValueTable:
                     self._pandas_hash(pd, obj) if self._hash_ok(len(obj)) else None,
                 )
                 return (struct, ())
-        if np is not None and isinstance(obj, np.ndarray):
+        if np is not None and issubclass(t, np.ndarray):
             h = None
             if self._hash_ok(obj.size):
                 try:
@@ -459,20 +474,19 @@ class ValueTable:
                     h = None
             return (("array", obj.shape, str(obj.dtype), h), ())
         sp = _mod("scipy.sparse")
-        if sp is not None and sp.issparse(obj):
+        if sp is not None and _is_sparse(sp, t):
             h = None
             if self._hash_ok(obj.nnz) and obj.format in ("csr", "csc", "coo", "bsr", "dia"):
                 try:
                     parts = [obj.data.tobytes()]
                     for name in ("indices", "indptr", "row", "col", "offsets"):
-                        a = getattr(obj, name, None)
+                        a = getattr(obj, name, None)  # scipy's own attributes
                         if a is not None:
                             parts.append(a.tobytes())
                     h = _digest(b"|".join(parts))
                 except Exception:
                     h = None
             return (("sparse", obj.format, obj.shape, obj.nnz, str(obj.dtype), h), ())
-        t = type(obj)
         if t is list or t is tuple:
             return (("seq", t.__name__, len(obj)), tuple(_key(x) for x in obj))
         if t is dict:
@@ -482,40 +496,45 @@ class ValueTable:
                 refs.append(v)
             return (("dict", len(obj)), tuple(_key(x) for x in refs))
         if t is set:
-            return (("set", frozenset((id(x), type(x)) for x in obj)), ())
-        names: list[str] = []
+            return (("set", frozenset((id(x), id(type(x))) for x in obj)), ())
+        names: list[Any] = []
         keys: list[tuple[Any, ...]] = []
-        attrs = getattr(obj, "__dict__", None)
+        attrs = instance_dict(obj)
         # pandas objects (GroupBy, Rolling, Resampler, Index, ...) memoise lazily in `_cache`,
         # which appears on first use. It is not state the student changed: skip it.
         skip_cache = (declared_module(t) or "").split(".")[0] == "pandas"
-        if isinstance(attrs, dict):
-            for k in tuple(attrs):
-                if skip_cache and k == "_cache":
+        if attrs is not None:
+            for k in tuple(dict.keys(attrs)):
+                name = exact_str(k)
+                if skip_cache and name == "_cache":
                     continue
-                names.append(str(k))
-                keys.append(_key(attrs[k]))
+                names.append(id(k) if name is None else name)
+                keys.append(_key(dict.__getitem__(attrs, k)))
         for k in self._slot_names(t):
-            try:
-                v = getattr(obj, k)
-            except AttributeError:
+            v = static_attr(obj, k)
+            if v is MISSING:
                 continue
             names.append("slot:" + k)
             keys.append(_key(v))
-        if not names and not isinstance(attrs, dict) and not self._slot_names(t):
+        if not names and attrs is None and not self._slot_names(t):
             return None
         return (("obj", tuple(names)), tuple(keys))
 
     @staticmethod
     def _slot_names(t: type) -> list[str]:
         out: list[str] = []
-        for c in t.__mro__:
-            sl = c.__dict__.get("__slots__", ())
-            for k in (sl,) if isinstance(sl, str) else sl:
+        for c in mro_of(t):
+            sl = namespace_of(c).get("__slots__", ())
+            st = type(sl)
+            if st is str:
+                sl = (sl,)
+            elif not any(st is k for k in (tuple, list, dict, set, frozenset)):
+                continue  # iterating a student's own iterable would run it
+            for k in filter(None, map(exact_str, sl)):
                 if k in ("__dict__", "__weakref__"):
                     continue
                 if k.startswith("__") and not k.endswith("__"):
-                    k = f"_{c.__name__.lstrip('_')}{k}"  # private-name mangling
+                    k = f"_{type_name(c).lstrip('_')}{k}"  # private-name mangling
                 out.append(k)
         return out
 
@@ -556,7 +575,7 @@ class ValueTable:
             return
         # Minimal entry first: a BaseException from a student __repr__ (stop) must still leave
         # every issued token with a values entry.
-        summary: dict[str, Any] = {"type": type(obj).__name__}
+        summary: dict[str, Any] = {"type": type_name(type(obj))}
         if kind == "reference":
             module = class_module(type(obj))
             if module is not None:
@@ -575,8 +594,8 @@ class ValueTable:
             if attrs:
                 summary["attrs"] = attrs
             t = type(obj)
-            if t not in self._methods_done:
-                self._methods_done.add(t)
+            if id(t) not in self._methods_done:
+                self._methods_done[id(t)] = t  # held, so the id stays this class's
                 with self.reentry():
                     methods = _class_methods(t)
                 if methods:
@@ -585,14 +604,15 @@ class ValueTable:
     def _machine_attrs(self, obj: Any, depth: int) -> dict[str, str]:
         items: dict[str, Any] = {}
         base = _mod("sklearn.base")
-        if base is not None and isinstance(obj, base.BaseEstimator):
+        attrs = instance_dict(obj) or {}
+        if base is not None and real_subclass(type(obj), base.BaseEstimator):
             params = obj.get_params(deep=False)
             items.update((str(k), v) for k, v in params.items())
-            for k, v in vars(obj).items():
+            for k, v in dict.items(attrs):
                 if k.endswith("_") and not k.startswith("_") and k not in params:
                     items[k] = v
         else:
-            for k, v in vars(obj).items():
+            for k, v in dict.items(attrs):
                 if not k.startswith("_"):
                     items[k] = v
         out: dict[str, str] = {}
@@ -610,26 +630,26 @@ class ValueTable:
 
     def _summary(self, obj: Any, kind: Kind) -> dict[str, Any]:
         t = type(obj)
-        name = t.__name__
+        name = type_name(t)
         if kind == "scalar":
             if t is tuple or t is frozenset:
                 return {"type": f"{name}[{len(obj)}]", "repr": _repr(obj)}
             np = _mod("numpy")
-            if np is not None and isinstance(obj, np.generic):
+            if np is not None and issubclass(t, np.generic):
                 return {"type": name, "repr": _cell(obj)}  # str(): "3", not "np.int64(3)"
             return {"type": "None" if obj is None else name, "repr": _repr(obj)}
         pd = _mod("pandas")
         np = _mod("numpy")
-        if pd is not None and isinstance(obj, pd.DataFrame):
+        if pd is not None and issubclass(t, pd.DataFrame):
             return self._df_summary(obj)
-        if pd is not None and isinstance(obj, pd.Series):
+        if pd is not None and issubclass(t, pd.Series):
             return self._series_summary(obj)
-        if np is not None and isinstance(obj, np.ndarray):
+        if np is not None and issubclass(t, np.ndarray):
             s: dict[str, Any] = {"type": "array", "shape": list(obj.shape), "dtype": str(obj.dtype)}
             self._with_preview(s, {"kind": "matrix", "rows": self._array_rows(obj)})
             return s
         sp = _mod("scipy.sparse")
-        if sp is not None and sp.issparse(obj):
+        if sp is not None and _is_sparse(sp, t):
             s = {"type": "sparse", "shape": list(obj.shape), "dtype": str(obj.dtype)}
             try:
                 rows = self._array_rows(obj.tocsr()[:_MATRIX, :_MATRIX].toarray())
@@ -639,7 +659,7 @@ class ValueTable:
             return s
         if t is dict:
             return {"type": f"{name}[{len(obj)}]", "repr": _dict_repr(obj)}
-        if t in (list, tuple, set, frozenset):
+        if t is list or t is tuple or t is set or t is frozenset:
             return {"type": f"{name}[{len(obj)}]", "repr": _repr(obj)}
         if self.is_machine(obj):
             return {"type": name}

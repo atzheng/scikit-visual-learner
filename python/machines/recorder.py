@@ -31,14 +31,27 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any
 
+from .static import (
+    MISSING,
+    declared_module,
+    exact_str,
+    instance_dict,
+    real_subclass,
+    signature_of,
+    static_attr,
+    type_name,
+    type_qualname,
+    written_by_student,
+)
 from .transform import HOOK_NAMES, _reads
-from .values import ValueTable, declared_module
+from .values import ValueTable
 
 __all__ = ["Recorder", "RunConfig", "install_hooks"]
 
 _FLUSH_SECONDS = 0.1
 _UNKNOWN: dict[str, Any] = {"origin": "unknown"}
-_CONTAINER_TYPES = frozenset({str, list, dict, set, tuple, frozenset, bytes, bytearray})
+# by id: looking a type up in a set would run a metaclass `__hash__`
+_CONTAINER_IDS = frozenset(map(id, (str, list, dict, set, tuple, frozenset, bytes, bytearray)))
 _P = inspect.Parameter
 _MESSAGE_MAX = 500
 _BUILTINS_DICT = builtins.__dict__
@@ -150,22 +163,26 @@ def _tramp_code(site: dict[str, Any]) -> types.CodeType:
 
 def _is_student_code(fn: Any) -> bool:
     for _ in range(8):
-        code = getattr(fn, "__code__", None)
-        if isinstance(code, types.CodeType):
+        code = static_attr(fn, "__code__")
+        if type(code) is types.CodeType:
             return code.co_filename == "<student>"
-        nxt = getattr(fn, "__wrapped__", None)
-        if nxt is None:
+        nxt = static_attr(fn, "__wrapped__")
+        if nxt is MISSING or nxt is None:
             return False
         fn = nxt
     return False
 
 
+def _attr_str(obj: Any, attr: str) -> str | None:
+    return exact_str(static_attr(obj, attr))
+
+
 def _label_text(value: Any) -> str:
     for attr in ("__qualname__", "__name__"):
-        v = getattr(value, attr, None)
-        if isinstance(v, str):
+        v = _attr_str(value, attr)
+        if v is not None:
             return v
-    return type(value).__name__
+    return type_name(type(value))
 
 
 def _ufunc_module(fn: Any) -> str | None:
@@ -174,7 +191,7 @@ def _ufunc_module(fn: Any) -> str | None:
     name = fn.__name__
     for module in ("numpy", "scipy.special"):  # looked up only, never imported
         mod = sys.modules.get(module)
-        if mod is not None and vars(mod).get(name) is fn:
+        if mod is not None and (instance_dict(mod) or {}).get(name) is fn:
             return module
     return None
 
@@ -245,10 +262,9 @@ class Recorder:
             self.config.preview_bytes, self.config.hash_cells, self.config.machine_classes
         )
         self._draw = frozenset(self.config.draw_modules)
-        self._plans: weakref.WeakKeyDictionary[Any, dict[Any, _Plan | None]] = (
-            weakref.WeakKeyDictionary()
-        )
-        self._strong: dict[Any, _Plan | None] = {}
+        # both caches are keyed by identity: hashing or comparing a callable could run student code
+        self._plans: dict[int, tuple[weakref.ref[Any], dict[Any, tuple[Any, _Plan | None]]]] = {}
+        self._strong: dict[tuple[int, Any], tuple[Any, Any, _Plan | None]] = {}
         self._fresh_site: int | None = None  # site of the call that just finished
         self._chk: set[int] = set()  # ids fingerprinted in the current phase of a call
         self._codes: dict[tuple[int, str], types.CodeType] = {}
@@ -325,83 +341,98 @@ class Recorder:
 
     def _degrade(self, hook: str, exc: BaseException) -> None:
         self._off.add(hook)
-        self.diagnostics.append(f"{hook}: {type(exc).__name__}: {_clip(str(exc), 200)}")
+        self.diagnostics.append(f"{hook}: {type_name(type(exc))}: {_clip(str(exc), 200)}")
 
     # -- plans (call filtering) ---------------------------------------------------------------
 
     def _plan(self, fn: Any) -> _Plan | None:
         """The cached decision for a callable. The cache never keeps callables alive."""
         t = type(fn)
-        sub: Any = None
-        try:
-            if t is types.MethodType:
-                s = fn.__self__
-                owner_key: Any = fn.__func__
-                sub = "cm" if isinstance(s, type) else type(s)
-            elif (t is types.BuiltinFunctionType or t is types.BuiltinMethodType) and _is_instance(
-                getattr(fn, "__self__", None)
-            ):
-                owner_key = type(fn.__self__)
-                sub = getattr(fn, "__name__", None)
+        sub: Any = None  # what else the decision depends on, as a key
+        held: Any = None  # the object `sub` names by id
+        if t is types.MethodType:
+            s = fn.__self__
+            owner_key: Any = fn.__func__
+            if issubclass(type(s), type):
+                sub = "cm"
             else:
-                owner_key = fn
-            try:
-                slot = self._plans.get(owner_key)
-                if slot is None:
-                    slot = self._plans[owner_key] = {}
-            except TypeError:  # not weakly referenceable (or unhashable): bounded strong cache
-                key = (owner_key, sub)
-                hash(key)
-                if len(self._strong) > _STRONG_PLANS:
-                    self._strong.clear()
-                try:
-                    return self._strong[key]
-                except KeyError:
-                    plan = self._strong[key] = self._decide(fn)
-                    return plan
-        except TypeError:
+                held = type(s)
+                sub = id(held)
+        elif (t is types.BuiltinFunctionType or t is types.BuiltinMethodType) and _is_instance(
+            fn.__self__
+        ):
+            owner_key = held = type(fn.__self__)
+            sub = fn.__name__
+        elif t is types.MethodWrapperType:  # a new object at each access
             return self._decide(fn)
-        try:
-            return slot[sub]
-        except KeyError:
-            plan = slot[sub] = self._decide(fn)
-            return plan
+        else:
+            owner_key = fn
+        oid = id(owner_key)
+        entry = self._plans.get(oid)
+        if entry is None or entry[0]() is not owner_key:
+            try:
+                ref = weakref.ref(owner_key, lambda _, k=oid, p=self._plans: p.pop(k, None))
+            except TypeError:  # not weakly referenceable: bounded strong cache
+                return self._plan_strong(fn, owner_key, sub, held)
+            entry = self._plans[oid] = (ref, {})
+        slot = entry[1]
+        found = slot.get(sub)
+        if found is not None and (found[0] is None or found[0]() is held):
+            return found[1]
+        plan = self._decide(fn)
+        slot[sub] = (None if held is None else weakref.ref(held), plan)
+        return plan
+
+    def _plan_strong(self, fn: Any, owner_key: Any, sub: Any, held: Any) -> _Plan | None:
+        if written_by_student(type(owner_key)):
+            return self._decide(fn)  # holding a student's object would delay its `__del__`
+        key = (id(owner_key), sub)
+        found = self._strong.get(key)
+        if found is not None and found[0] is owner_key and found[1] is held:
+            return found[2]
+        if len(self._strong) > _STRONG_PLANS:
+            self._strong.clear()
+        plan = self._decide(fn)
+        self._strong[key] = (owner_key, held, plan)
+        return plan
 
     def _decide(self, fn: Any) -> _Plan | None:
+        """Runs no student code (`static`): attributes are read, never looked up."""
         cfg = self.config
         t = type(fn)
         owner_type: type | None = None
-        if t is types.MethodType and not isinstance(fn.__self__, type):
+        if t is types.MethodType and not issubclass(type(fn.__self__), type):
             owner_type = type(fn.__self__)
         elif t is types.BuiltinFunctionType or t is types.BuiltinMethodType:
-            s = getattr(fn, "__self__", None)
+            s = fn.__self__
             if _is_instance(s):
                 owner_type = type(s)
-        name = getattr(fn, "__qualname__", None) or getattr(fn, "__name__", None)
-        if not isinstance(name, str):
-            name = type(fn).__qualname__
+        name = _attr_str(fn, "__qualname__") or _attr_str(fn, "__name__")
+        if name is None:
+            name = type_qualname(t)
         if owner_type is not None:
             om = declared_module(owner_type) or ""
             student = om == "__main__" or _is_student_code(fn)
-            module = getattr(fn, "__module__", None)
-            if not isinstance(module, str):
+            module = _attr_str(fn, "__module__")
+            if module is None:
                 module = om or None
-            name = f"{owner_type.__qualname__}.{getattr(fn, '__name__', name)}"
+            own = _attr_str(fn, "__name__")
+            name = f"{type_qualname(owner_type)}.{name if own is None else own}"
             if student:
                 return _Plan("method", name, module, True)
             if om == "builtins":
                 ok = (
                     cfg.draw_container_methods
-                    if owner_type in _CONTAINER_TYPES
+                    if id(owner_type) in _CONTAINER_IDS
                     else cfg.draw_builtins
                 )
             else:
                 ok = om.partition(".")[0] in self._draw
             return _Plan("method", name, om if om else module, False) if ok else None
-        is_class = isinstance(fn, type)
-        module = declared_module(fn) if is_class else getattr(fn, "__module__", None)
-        if not isinstance(module, str):
-            module = declared_module(type(fn)) or ""
+        is_class = issubclass(t, type)
+        module = declared_module(fn) if is_class else _attr_str(fn, "__module__")
+        if module is None:
+            module = declared_module(t) or ""
         if is_class:
             student = module == "__main__"
             kind = "constructor"
@@ -416,7 +447,7 @@ class Recorder:
         else:
             ok = module.partition(".")[0] in self._draw
         # told by the type alone: `sys.modules["numpy"]` may be an object of the student's
-        if declared_module(t) == "numpy" and type.__dict__["__name__"].__get__(t) == "ufunc":
+        if declared_module(t) == "numpy" and type_name(t) == "ufunc":
             # which ufuncs are drawn is as before (scipy's count as numpy's); only the name is exact
             found = _ufunc_module(fn)
             ok = ok or (found is not None and found.partition(".")[0] in self._draw)
@@ -426,10 +457,9 @@ class Recorder:
     def _params(self, plan: _Plan, fn: Any) -> list[tuple[str, Any]] | None:
         if not plan.sig_done:
             plan.sig_done = True
-            try:
-                plan.params = [(n, p.kind) for n, p in inspect.signature(fn).parameters.items()]
-            except Exception:
-                plan.params = None
+            sig = signature_of(fn)
+            if sig is not None:
+                plan.params = [(n, p.kind) for n, p in sig.parameters.items()]
         return plan.params
 
     # -- hook entry points --------------------------------------------------------------------
@@ -502,7 +532,7 @@ class Recorder:
         try:
             result = self._call(site, fn, args, kwargs, frame)
         except BaseException as exc:
-            if isinstance(exc, Exception):
+            if issubclass(type(exc), Exception):
                 try:
                     self._finish_error(ctx, exc)
                 except Exception as e:  # noqa: BLE001
@@ -600,7 +630,7 @@ class Recorder:
         npos = len(args)
         if params is None:
             out.extend((f"arg{j}", a, j) for j, a in enumerate(args))
-            out.extend((k, v, k) for k, v in kwargs.items())
+            out.extend((str.__str__(k), v, k) for k, v in kwargs.items())
             return out
         idx = 0
         named: set[str] = set()
@@ -631,7 +661,7 @@ class Recorder:
             taken = {n for n, _ in params}  # a **kw key equal to a positional-only name
             var_kw = next((n for n, k in params if k is _P.VAR_KEYWORD), "kwargs")
             out.extend(
-                (f"{var_kw}[{k}]" if k in taken else k, v, k)
+                (f"{var_kw}[{str.__str__(k)}]" if k in taken else str.__str__(k), v, k)
                 for k, v in kwargs.items()
                 if k not in named
             )
@@ -886,10 +916,10 @@ class Recorder:
                 continue
             seen.add(id(c))
             out.append(c)
-            if est is not None and isinstance(c, est):
+            if est is not None and real_subclass(type(c), est):
                 try:
                     for v in c.get_params(deep=True).values():
-                        if isinstance(v, est) and id(v) not in seen:
+                        if real_subclass(type(v), est) and id(v) not in seen:
                             seen.add(id(v))
                             extra.append(v)
                 except Exception:  # noqa: BLE001, S110
@@ -924,12 +954,15 @@ class Recorder:
             )
             outs: list[tuple[Callable[[], Any], str | None]] = []
             if not returns_self:
+                # the base class's methods: a subclass's `__len__` and `__iter__` must not run
+                rt = type(result)
+                base = tuple if issubclass(rt, tuple) else list if issubclass(rt, list) else None
                 if (
                     ctx.unpack is not None
-                    and isinstance(result, tuple | list)
-                    and len(result) == ctx.unpack
+                    and base is not None
+                    and base.__len__(result) == ctx.unpack
                 ):
-                    items = list(result)
+                    items = list(base.__iter__(result))
                 else:
                     items = [result]
                 for item in items:
@@ -992,7 +1025,8 @@ class Recorder:
                 message = _clip(str(exc))
             except Exception:  # noqa: BLE001
                 message = ""
-            err: dict[str, Any] = {"type": type(exc).__name__, "message": message, "handled": False}
+            etype = type_name(type(exc))
+            err: dict[str, Any] = {"type": etype, "message": message, "handled": False}
             if propagated:
                 err["propagated"] = True
             ev = {
@@ -1449,7 +1483,7 @@ class Recorder:
         A stop (KeyboardInterrupt, from the worker's interrupt buffer) or timeout marks them
         `interrupted`; any other exception is recorded as their error.
         """
-        interrupted = exc is None or not isinstance(exc, Exception)
+        interrupted = exc is None or not issubclass(type(exc), Exception)
         for ev, ev_exc in self._unhandled:  # caught earlier: the run went on
             if ev_exc is not exc:
                 self._settle(ev)
@@ -1458,7 +1492,7 @@ class Recorder:
             err: dict[str, Any] | None = None
             if not interrupted and exc is not None:
                 err = {
-                    "type": type(exc).__name__,
+                    "type": type_name(type(exc)),
                     "message": _clip(_safe_str(exc)),
                     "handled": False,
                     "propagated": True,
@@ -1536,7 +1570,7 @@ def _getter(obj: Any) -> Callable[[], Any]:
 
 def _is_instance(s: Any) -> bool:
     """A builtin callable's `__self__` that makes it a method (not a module or a class)."""
-    return s is not None and not isinstance(s, (types.ModuleType, type))
+    return s is not None and not issubclass(type(s), (types.ModuleType, type))
 
 
 def _expr_key(site: int, ref: int | str) -> str:
