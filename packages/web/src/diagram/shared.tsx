@@ -5,7 +5,10 @@ import { DocsPanel } from '../docs/DocsPanel';
 import { docRequest } from '../docs/model';
 import { useStore } from '../store';
 
-/** The 'View' switch between the two-pane view and the full diagram (persisted in the store). */
+/**
+ * The 'View' switch between the two-pane view and the full diagram. Not mounted: it is hidden from
+ * students (svl-71s) and kept with the full diagram.
+ */
 export function ViewToggle() {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
