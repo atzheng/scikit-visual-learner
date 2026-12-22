@@ -1093,6 +1093,68 @@ async function main(): Promise<void> {
       await c.close();
     });
 
+    await step('tablet columns, and no stale message while a layout is held back', async () => {
+      const c = await newContext();
+      // Messages to the layout worker wait while __hold is on (a script string: no tsx helpers).
+      await c.addInitScript(`(() => {
+        window.__hold = false;
+        const held = [];
+        window.__release = () => { window.__hold = false; held.splice(0).forEach((f) => f()); };
+        const Native = window.Worker;
+        window.Worker = class extends Native {
+          constructor(url, opts) {
+            super(url, opts);
+            if (!String(url).includes('elk-worker')) return;
+            const post = this.postMessage.bind(this);
+            this.postMessage = (...a) => {
+              if (window.__hold) held.push(() => post(...a));
+              else post(...a);
+            };
+          }
+        };
+      })()`);
+      const p = await open(c, base);
+      const message = p.locator('.diagram-empty');
+      await setSource(p, 'pass\n');
+      await runAndWait(p);
+      await p.getByTestId('nothing-to-draw').waitFor({ timeout: 5000 });
+      await p.locator('.md-twopane').waitFor({ state: 'hidden', timeout: 5000 });
+      for (const width of [1024, 768]) {
+        await p.setViewportSize({ width, height: 900 });
+        await p.waitForFunction(
+          () => (document.querySelector('.column')?.getBoundingClientRect().width ?? 0) >= 359.5,
+          undefined,
+          { timeout: 5000 },
+        );
+        await shotBothThemes(p, `11-nothing-to-draw-${width}`);
+      }
+      await setSource(p, 'import numpy as np\na = np.zeros(3)\n');
+      await p.evaluate('window.__hold = true');
+      await runAndWait(p);
+      check(
+        (await message.count()) === 0,
+        `shown while laying out: ${await message.allTextContents()}`,
+      );
+      await p.evaluate('window.__release()');
+      await p.locator('.md-card').first().waitFor({ state: 'attached', timeout: 10_000 });
+      check((await message.count()) === 0, 'a message is left over the drawing');
+      await shotBothThemes(p, '12-tablet-drawn');
+      // the divider stops where the columns do (768 wide): no dead keys on the way back
+      const divider = p.getByRole('separator', { name: 'Resize code and diagram' });
+      const widths = () =>
+        p.locator('.column').evaluateAll((l) => l.map((e) => e.getBoundingClientRect().width));
+      await divider.focus();
+      for (let i = 0; i < 40; i++) await p.keyboard.press('ArrowRight');
+      const [wide = 0, diagram = 0] = await widths();
+      check(diagram >= 279.5, `diagram is ${diagram} px at the divider's right limit`);
+      await p.keyboard.press('ArrowLeft');
+      check(((await widths())[0] ?? 0) < wide - 5, 'the first key back from the limit did nothing');
+      for (let i = 0; i < 40; i++) await p.keyboard.press('ArrowLeft');
+      const [narrow = 0] = await widths();
+      check(Math.abs(narrow - 360) < 1, `code column is ${narrow} px at the left limit`);
+      await c.close();
+    });
+
     await step('no request left the page origin', async () => {
       check(offOrigin.length === 0, `requests off origin: ${[...new Set(offOrigin)].join(', ')}`);
     });
