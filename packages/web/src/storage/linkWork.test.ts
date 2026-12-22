@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { STARTER_EXAMPLE } from '../course';
 import { useFiles } from '../files/filesStore';
@@ -15,6 +16,7 @@ import {
   readList,
   saveWork,
   workLabel,
+  workLabels,
   writeList,
   type Doc,
   type Work,
@@ -119,12 +121,31 @@ describe('the list', () => {
     expect(readList(blocked)).toEqual([]);
   });
 
-  it('labels a work by its first line of code and its length', () => {
-    expect(workLabel('# title\n\nimport pandas as pd\nx = 1\n')).toBe(
-      'import pandas as pd (4 lines)',
-    );
+  it('labels a work by its first line that is not a comment, docstring or import', () => {
+    const head =
+      '"""Exercise 1.\n\nMore.\n"""\n# title\nimport pandas as pd\nfrom a import (\n    b,\n)\n';
+    expect(workLabel(`${head}x = 1\n`)).toBe('x = 1 (10 lines)');
+    expect(workLabel('import os\nimport pandas as pd\n')).toBe('import pandas as pd (2 lines)');
     expect(workLabel('y'.repeat(60))).toBe(`${'y'.repeat(39)}… (1 line)`);
     expect(workLabel('# only a comment')).toBe('# only a comment (1 line)');
+  });
+
+  it('tells apart works that would read the same', () => {
+    const start = 'import pandas as pd\ndf = pd.read_csv("a.csv")\n';
+    expect(workLabels([`${start}df.head()`, `${start}df.tail()`])).toEqual([
+      'df = pd.read_csv("a.csv") (3 lines): df.head()',
+      'df = pd.read_csv("a.csv") (3 lines): df.tail()',
+    ]);
+    expect(new Set(workLabels(['x = 1', 'x = 1\n', '  x = 1'])).size).toBe(3);
+  });
+
+  it('gives every fixture program its own label', () => {
+    const dir = new URL('../../../../fixtures/programs/', import.meta.url);
+    const programs = readdirSync(dir)
+      .filter((f) => f.endsWith('.py'))
+      .map((f) => readFileSync(new URL(f, dir), 'utf8'));
+    expect(programs.length).toBeGreaterThan(20);
+    expect(new Set(workLabels(programs)).size).toBe(programs.length);
   });
 });
 
@@ -239,9 +260,91 @@ describe('the page', () => {
     edit('a work'); // redo
     expect([editor(), origin()]).toEqual(['a work', 'edited']);
     edit('a work 2');
-    expect(texts()).toEqual(['a work 2', 'a work']);
+    expect(texts()).toEqual(['a work 2']); // the same entry: no near-copy
     expect(data.get(AUTOSAVE_KEY)).toBe('mine');
   });
+
+  it('restore, undo and one keystroke in a full list forks nothing and drops nothing', async () => {
+    freshProfile();
+    for (const code of ['A', 'B', 'C', 'D', 'E']) {
+      await openLink(code);
+      edit(`${code} work`);
+    }
+    restore('D work');
+    edit('E work'); // undo
+    edit('E workx');
+    expect(texts()).toEqual(['E workx', 'D work', 'C work', 'B work', 'A work']);
+  });
+
+  it('repeating restore, undo and typing leaves two works as two', async () => {
+    freshProfile();
+    await openLink('A');
+    edit('A work');
+    await openLink('B');
+    let b = 'B work';
+    edit(b);
+    for (let i = 0; i < 6; i++) {
+      restore('A work');
+      edit(b); // undo
+      b += 'x';
+      edit(b);
+    }
+    expect(texts()).toEqual([b, 'A work']);
+    restore('A work');
+    edit(b); // undo
+    edit('A work'); // redo
+    edit('A work;z');
+    expect(texts()).toEqual(['A work;z', b]);
+  });
+
+  /** Restores, undo, redo and typing in any order keep the same entries: no near-copies. */
+  it('makes no new entry through undo and redo across restores', async () => {
+    let crossings = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      freshProfile();
+      let r = seed;
+      const rand = (n: number) => {
+        r = (r * 48271) % 2147483647;
+        return r % n;
+      };
+      const count = 2 + rand(4);
+      for (let i = 0; i < count; i++) {
+        await openLink(`link ${i}`);
+        edit(`work ${i}`);
+      }
+      if (rand(2)) reload(); // start from the own code, or from the last link work
+      const ids = () =>
+        readList(kv)
+          .map((w) => w.id)
+          .sort();
+      const before = ids();
+      const undo: { from: string; to: string }[] = [];
+      let redo: typeof undo = [];
+      let next = 0;
+      const log: string[] = [];
+      for (let i = 0; i < 30; i++) {
+        const action = rand(4);
+        log.push(['restore', 'undo', 'redo', 'type'][action]!);
+        const was = editor();
+        if (action === 0) {
+          const others = texts().filter((t) => t !== was);
+          if (!restore(others[rand(others.length)]!)) continue;
+        } else if (action === 1 || action === 2) {
+          const [from, to] = action === 1 ? [undo, redo] : [redo, undo];
+          const step = from.pop();
+          if (!step) continue;
+          to.push(step);
+          edit(action === 1 ? step.from : step.to);
+          crossings++;
+          continue;
+        } else edit(`typed ${++next}`);
+        undo.push({ from: was, to: editor() });
+        redo = [];
+      }
+      expect(ids(), `seed ${seed}: ${log.join(', ')}`).toEqual(before);
+    }
+    expect(crossings).toBeGreaterThan(500);
+  }, 60_000);
 
   it('refuses a restore during a run, or of what is in the editor', async () => {
     freshProfile();
@@ -296,7 +399,9 @@ describe('the page', () => {
       };
       let undo: { from: string; to: string; kind: Kind }[] = [];
       let redo: typeof undo = [];
-      const boundaries = new Set<string>();
+      type Id = { doc: number; last: string | null };
+      /** Each replacement as [before, after], with the document each side was when last left. */
+      const boundaries = new Map<string, { from: Id; to: Id }>();
       let own = 'mine';
       let docs = 0;
       let next = 0;
@@ -346,6 +451,7 @@ describe('the page', () => {
           'tab2 restore',
         ][rand(15)]!;
         log.push(action);
+        const was: Id = { doc: tab.doc, last: tab.last };
         const before = editor();
         const beforeOrigin = origin();
         const mineCode = beforeOrigin === 'autosave' || beforeOrigin === 'starter';
@@ -419,19 +525,26 @@ describe('the page', () => {
         }
         const replaced =
           kind === 'link' || kind === 'back' || kind === 'file' || kind === 'restore';
-        if (replaced && after !== before) boundaries.add(JSON.stringify([before, after]));
-        const crossed =
-          !replaced &&
-          action !== 'reload' &&
-          (boundaries.has(JSON.stringify([before, after])) ||
-            boundaries.has(JSON.stringify([after, before])));
-        if (crossed) {
-          if (changed(before, beforeOrigin)) record(tab, before);
-          newDoc(tab);
-        }
         if (kind === 'restore') {
           tab.doc = restored?.doc ?? ++docs;
           tab.last = after;
+        }
+        if (replaced && after !== before) {
+          const key = JSON.stringify([before, after]);
+          boundaries.delete(key); // the newest of a pair is found first
+          boundaries.set(key, { from: was, to: { doc: tab.doc, last: tab.last } });
+        }
+        if (!replaced && action !== 'reload') {
+          const redone = JSON.stringify([before, after]);
+          const undone = JSON.stringify([after, before]);
+          const found = [...boundaries].reverse().find(([k]) => k === redone || k === undone);
+          if (found) {
+            const back = found[0] === undone;
+            const sides = found[1];
+            if (changed(before, beforeOrigin)) record(tab, before);
+            sides[back ? 'to' : 'from'] = { doc: tab.doc, last: tab.last };
+            Object.assign(tab, sides[back ? 'from' : 'to']);
+          }
         }
         // (the page saves when the code or its origin changes)
         const active =

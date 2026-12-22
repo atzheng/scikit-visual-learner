@@ -61,10 +61,16 @@ function isChangedLinkWork(s: { source: string; origin: Origin }): boolean {
   return autosaveAction({ ...s, starter: STARTER_EXAMPLE, linkSource }) === 'save-link';
 }
 
+/** One side of a replacement, with the document it was when it was last left. */
+interface Side {
+  source: string;
+  files: string[];
+  doc: Doc;
+}
 /** A wholesale replacement of the editor's code, kept to follow undo and redo across it. */
 interface Boundary {
-  from: { source: string; files: string[] };
-  to: { source: string; files: string[] };
+  from: Side;
+  to: Side;
   /** For a restore: the origin that undoing it gives back. */
   origin?: Origin;
 }
@@ -78,9 +84,11 @@ let replacing = false;
 export function replaceDocument(apply: () => void, files: string[], entry?: Work): void {
   flush(); // the latest keystrokes, before the editor is replaced
   const before = useStore.getState();
-  const from = { source: before.source, files: useLinkWork.getState().files };
+  const was = useLinkWork.getState();
+  const from = { source: before.source, files: was.files, doc: was.doc };
+  const doc: Doc = entry ? { id: entry.id, last: entry.source } : { id: newId(), last: null };
   useLinkWork.setState({
-    doc: entry ? { id: entry.id, last: entry.source } : { id: newId(), last: null },
+    doc,
     files,
     restored: null,
   });
@@ -94,7 +102,7 @@ export function replaceDocument(apply: () => void, files: string[], entry?: Work
   }
   const source = useStore.getState().source;
   if (source !== from.source) {
-    const to = { source, files };
+    const to = { source, files, doc };
     const origin = entry ? { origin: before.origin } : {};
     boundaries = [...boundaries.slice(-49), { from, to, ...origin }];
   }
@@ -104,7 +112,8 @@ export function replaceDocument(apply: () => void, files: string[], entry?: Work
 useStore.subscribe((s, prev) => {
   if (replacing || s.source === prev.source) return;
   if (useLinkWork.getState().restored) useLinkWork.setState({ restored: null });
-  // Undo or redo across a replacement: which document this is now is a guess, so it is a new one.
+  // Undo or redo across a replacement: go back to the document that side was. Should its entry have
+  // been changed since, `saveWork` sees that and takes a new id.
   let undone = false;
   let found: Boundary | undefined;
   for (let i = boundaries.length - 1; i >= 0 && !found; i--) {
@@ -114,10 +123,9 @@ useStore.subscribe((s, prev) => {
   }
   if (!found) return;
   if (isChangedLinkWork(prev)) saveLink(prev.source);
-  useLinkWork.setState({
-    doc: { id: newId(), last: null },
-    files: (undone ? found.from : found.to).files,
-  });
+  const [left, reached] = undone ? [found.to, found.from] : [found.from, found.to];
+  left.doc = useLinkWork.getState().doc;
+  useLinkWork.setState({ doc: reached.doc, files: reached.files });
   const origin = found.origin && (undone ? found.origin : 'edited');
   if (origin && origin !== s.origin) useStore.setState({ origin });
 });

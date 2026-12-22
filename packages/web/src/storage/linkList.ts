@@ -132,12 +132,61 @@ export function writeList(kv: KV | null, list: readonly Work[]): boolean {
   return true;
 }
 
-/** How a work is told apart in the menu: its first line of code and its length. */
+const shorten = (line: string): string => (line.length > 40 ? `${line.slice(0, 39)}…` : line);
+
+/**
+ * The line a program is recognised by: the first that is not a comment, a docstring or part of an
+ * import. A program of imports only is known by its last one.
+ */
+function mainLine(lines: readonly string[]): string {
+  let docstring = '';
+  let importing = false;
+  let lastImport = '';
+  for (const line of lines) {
+    if (docstring) {
+      if (line.includes(docstring)) docstring = '';
+    } else if (importing) {
+      importing = !line.includes(')') && (line.endsWith('\\') || lastImport.includes('('));
+    } else if (/^(import|from)\s/.test(line)) {
+      lastImport = line;
+      importing = (line.includes('(') && !line.includes(')')) || line.endsWith('\\');
+    } else {
+      const quote = /^[rRuU]?("""|''')/.exec(line)?.[1];
+      if (quote) {
+        if (!line.slice(line.indexOf(quote) + 3).includes(quote)) docstring = quote;
+      } else if (line !== '' && !line.startsWith('#')) return line;
+    }
+  }
+  return lastImport || (lines.find((l) => l !== '') ?? '');
+}
+
+const trimmedLines = (source: string): string[] =>
+  source
+    .replace(/\s+$/, '')
+    .split('\n')
+    .map((l) => l.trim());
+
+/** How a work is told apart in the menu: its main line and its length. */
 export function workLabel(source: string): string {
-  const lines = source.replace(/\s+$/, '').split('\n');
-  const trimmed = lines.map((l) => l.trim());
-  const first =
-    trimmed.find((l) => l !== '' && !l.startsWith('#')) ?? trimmed.find((l) => l !== '') ?? '';
-  const short = first.length > 40 ? `${first.slice(0, 39)}…` : first;
-  return `${short} (${lines.length} ${lines.length === 1 ? 'line' : 'lines'})`;
+  const lines = trimmedLines(source);
+  return `${shorten(mainLine(lines))} (${lines.length} ${lines.length === 1 ? 'line' : 'lines'})`;
+}
+
+/**
+ * Labels for works listed together, all different: where two would read the same, each adds its
+ * first line that differs, and a number if that is still not enough.
+ */
+export function workLabels(sources: readonly string[]): string[] {
+  const base = sources.map(workLabel);
+  const lines = sources.map(trimmedLines);
+  const told = base.map((label, i) => {
+    const group = lines.filter((_, j) => base[j] === label);
+    if (group.length < 2) return label;
+    const k = lines[i]!.findIndex((l, n) => l !== '' && group.some((other) => other[n] !== l));
+    return k < 0 ? label : `${label}: ${shorten(lines[i]![k]!)}`;
+  });
+  return told.map((label, i) => {
+    const before = told.slice(0, i).filter((l) => l === label).length;
+    return before ? `${label} [${before + 1}]` : label;
+  });
 }

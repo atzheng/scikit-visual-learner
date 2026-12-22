@@ -3,7 +3,7 @@ import { useFiles } from '../files/filesStore';
 import { dismissOpened } from '../files/openFiles';
 import { useStore } from '../store';
 import { getLocalStorage } from './autosave';
-import { MAX_WORKS, digest, readList, workLabel } from './linkList';
+import { MAX_WORKS, digest, readList, workLabels } from './linkList';
 import { dismissLinkWork, missingFiles, offerOf, restoreWork, useLinkWork } from './linkWork';
 import './linkWork.css';
 
@@ -72,10 +72,16 @@ export function RestoreMenuItems({ onDone }: { onDone(): void }) {
   const source = useStore((s) => s.source);
   const works = readList(getLocalStorage()).filter((w) => w.source !== source);
   if (!works.length) return null;
+  const labels = workLabels(works.map((w) => w.source));
   return (
-    <div className="restore-menu" role="group" aria-labelledby="restore-menu-title">
+    <div
+      className="restore-menu"
+      role="group"
+      aria-labelledby="restore-menu-title"
+      aria-describedby="restore-menu-kept"
+    >
       <p id="restore-menu-title">Restore changed link code</p>
-      {works.map((w) => (
+      {works.map((w, i) => (
         <button
           key={w.id}
           type="button"
@@ -88,10 +94,12 @@ export function RestoreMenuItems({ onDone }: { onDone(): void }) {
             if (!restore(w.id)) opener?.focus();
           }}
         >
-          <code>{workLabel(w.source)}</code>
+          <code>{labels[i]}</code>
         </button>
       ))}
-      <p className="muted">The last {MAX_WORKS} are kept.</p>
+      <p id="restore-menu-kept" className="muted">
+        The last {MAX_WORKS} are kept.
+      </p>
     </div>
   );
 }

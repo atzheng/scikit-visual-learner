@@ -93,22 +93,24 @@ function Toolbar() {
       )}
       <UploadButton />
       <ShareButton />
-      <div className="menu">
+      <div
+        className="menu"
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !menuOpen) return;
+          setMenuOpen(false);
+          e.currentTarget.querySelector<HTMLElement>(':scope > button')?.focus();
+        }}
+      >
         <button
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
-          onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}
         >
           Menu
         </button>
         {menuOpen && (
-          <div
-            role="menu"
-            className="menu-list"
-            onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}
-          >
+          <div role="menu" className="menu-list">
             <button
               type="button"
               role="menuitem"

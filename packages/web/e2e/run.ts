@@ -931,6 +931,14 @@ async function main(): Promise<void> {
         `menu lists ${JSON.stringify(labels)}`,
       );
       await shotBothThemes(p, '12-restore-menu');
+      await items.getByRole('menuitem').first().focus();
+      await p.keyboard.press('Escape');
+      check((await items.count()) === 0, 'Escape did not close the menu');
+      check(
+        await p.evaluate(() => document.activeElement?.textContent === 'Menu'),
+        'Escape did not return focus to Menu',
+      );
+      await menu.click();
       // by keyboard
       await items.getByRole('menuitem', { name: /e2e_link_changed/ }).focus();
       await p.keyboard.press('Enter');
