@@ -824,6 +824,7 @@
         "int64",
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "site",
@@ -859,14 +860,17 @@
           "name": "label"
         }
       ],
+      "module": "__main__",
       "type": "Child"
     },
     "v3.0": {
+      "module": "builtins",
       "repr": "['a', 'b']",
       "type": "list[2]"
     },
     "v4.0": {
       "dtype": "int64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "fn"
@@ -892,6 +896,7 @@
     },
     "v5.0": {
       "dtype": "int64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "site"
@@ -924,6 +929,7 @@
         "int64",
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "site",
@@ -953,6 +959,7 @@
     },
     "v7.0": {
       "dtype": "int64",
+      "module": "pandas",
       "preview": {
         "columns": [
           ""
@@ -977,6 +984,7 @@
       "type": "Series"
     },
     "v8.0": {
+      "module": "builtins",
       "repr": "{'fn': 3, 'site': 7}",
       "type": "dict[2]"
     }

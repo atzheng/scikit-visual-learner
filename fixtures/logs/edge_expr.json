@@ -848,6 +848,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -939,6 +940,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1046,6 +1048,7 @@
           "name": "set_params"
         }
       ],
+      "module": "sklearn.linear_model._base",
       "type": "LinearRegression"
     },
     "v10.1": {
@@ -1063,10 +1066,12 @@
         "tol": "s12"
       },
       "machine": true,
+      "module": "sklearn.linear_model._base",
       "type": "LinearRegression"
     },
     "v11.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1084,6 +1089,7 @@
     },
     "v12.0": {
       "dtype": "object",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1101,6 +1107,7 @@
     },
     "v13.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1118,6 +1125,7 @@
     },
     "v14.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1144,6 +1152,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1194,6 +1203,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1240,6 +1250,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1299,6 +1310,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1349,6 +1361,7 @@
     },
     "v6.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1386,6 +1399,7 @@
     },
     "v7.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1423,6 +1437,7 @@
     },
     "v8.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           ""
@@ -1461,6 +1476,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",

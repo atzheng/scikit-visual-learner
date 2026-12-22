@@ -390,6 +390,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -440,6 +441,7 @@
     },
     "v1.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -486,6 +488,7 @@
           "name": "run"
         }
       ],
+      "module": "__main__",
       "type": "Pipeline"
     },
     "v3.0": {
@@ -516,6 +519,7 @@
           "name": "set_params"
         }
       ],
+      "module": "sklearn.linear_model._base",
       "type": "LinearRegression"
     }
   },

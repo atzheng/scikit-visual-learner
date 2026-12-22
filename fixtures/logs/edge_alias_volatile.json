@@ -340,6 +340,7 @@
         "int64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a",
@@ -381,6 +382,7 @@
         "int64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a",

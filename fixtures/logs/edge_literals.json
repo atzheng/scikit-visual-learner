@@ -1019,6 +1019,7 @@
     },
     "v1.0": {
       "dtype": "int64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1036,6 +1037,7 @@
     },
     "v3.0": {
       "dtype": "int64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1053,6 +1055,7 @@
     },
     "v4.0": {
       "dtype": "bool",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1070,6 +1073,7 @@
     },
     "v5.0": {
       "dtype": "bool",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1087,6 +1091,7 @@
     },
     "v7.0": {
       "dtype": "int64",
+      "module": "pandas",
       "preview": {
         "columns": [
           ""

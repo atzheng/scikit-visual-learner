@@ -11151,6 +11151,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11244,6 +11245,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11361,6 +11363,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11480,6 +11483,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11601,6 +11605,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11724,6 +11729,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11849,6 +11855,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -11976,6 +11983,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12105,6 +12113,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12236,6 +12245,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12369,6 +12379,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12504,6 +12515,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12605,6 +12617,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12742,6 +12755,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -12881,6 +12895,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13022,6 +13037,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13165,6 +13181,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13310,6 +13327,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13413,6 +13431,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13518,6 +13537,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13625,6 +13645,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13734,6 +13755,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13845,6 +13867,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -13958,6 +13981,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -14073,6 +14097,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -14153,6 +14178,7 @@
     },
     "v1.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14190,6 +14216,7 @@
     },
     "v10.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14227,6 +14254,7 @@
     },
     "v100.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14264,6 +14292,7 @@
     },
     "v101.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14301,6 +14330,7 @@
     },
     "v102.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14345,6 +14375,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -14396,6 +14427,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -14439,15 +14471,18 @@
       "type": "DF"
     },
     "v105.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v106.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v107.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14492,6 +14527,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c11",
@@ -14536,6 +14572,7 @@
     },
     "v109.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14573,6 +14610,7 @@
     },
     "v11.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14610,6 +14648,7 @@
     },
     "v110.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14647,6 +14686,7 @@
     },
     "v111.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14691,6 +14731,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -14742,6 +14783,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -14785,15 +14827,18 @@
       "type": "DF"
     },
     "v114.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v115.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v116.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14838,6 +14883,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c12",
@@ -14882,6 +14928,7 @@
     },
     "v118.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14919,6 +14966,7 @@
     },
     "v119.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14956,6 +15004,7 @@
     },
     "v12.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -14993,6 +15042,7 @@
     },
     "v120.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15037,6 +15087,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15088,6 +15139,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15131,15 +15183,18 @@
       "type": "DF"
     },
     "v123.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v124.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v125.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15184,6 +15239,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c13",
@@ -15228,6 +15284,7 @@
     },
     "v127.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15265,6 +15322,7 @@
     },
     "v128.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15302,6 +15360,7 @@
     },
     "v129.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15346,6 +15405,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15397,6 +15457,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15448,6 +15509,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15491,15 +15553,18 @@
       "type": "DF"
     },
     "v132.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v133.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v134.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15544,6 +15609,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c14",
@@ -15588,6 +15654,7 @@
     },
     "v136.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15625,6 +15692,7 @@
     },
     "v137.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15662,6 +15730,7 @@
     },
     "v138.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15706,6 +15775,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15757,6 +15827,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15808,6 +15879,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -15851,15 +15923,18 @@
       "type": "DF"
     },
     "v141.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v142.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v143.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15904,6 +15979,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c15",
@@ -15948,6 +16024,7 @@
     },
     "v145.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -15985,6 +16062,7 @@
     },
     "v146.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16022,6 +16100,7 @@
     },
     "v147.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16066,6 +16145,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -16117,6 +16197,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -16160,19 +16241,23 @@
       "type": "DF"
     },
     "v15.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v150.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v151.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v152.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16217,6 +16302,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c16",
@@ -16261,6 +16347,7 @@
     },
     "v154.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16298,6 +16385,7 @@
     },
     "v155.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16335,6 +16423,7 @@
     },
     "v156.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16379,6 +16468,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -16430,6 +16520,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -16473,19 +16564,23 @@
       "type": "DF"
     },
     "v159.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v16.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v160.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v161.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16530,6 +16625,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c17",
@@ -16574,6 +16670,7 @@
     },
     "v163.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16611,6 +16708,7 @@
     },
     "v164.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16648,6 +16746,7 @@
     },
     "v165.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16692,6 +16791,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -16743,6 +16843,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -16786,15 +16887,18 @@
       "type": "DF"
     },
     "v168.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v169.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v17.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16832,6 +16936,7 @@
     },
     "v170.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16876,6 +16981,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c18",
@@ -16920,6 +17026,7 @@
     },
     "v172.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16957,6 +17064,7 @@
     },
     "v173.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -16994,6 +17102,7 @@
     },
     "v174.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17038,6 +17147,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -17089,6 +17199,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -17132,15 +17243,18 @@
       "type": "DF"
     },
     "v177.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v178.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v179.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17185,6 +17299,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c1",
@@ -17236,6 +17351,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c19",
@@ -17280,6 +17396,7 @@
     },
     "v181.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17317,6 +17434,7 @@
     },
     "v182.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17354,6 +17472,7 @@
     },
     "v183.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17398,6 +17517,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -17449,6 +17569,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -17492,15 +17613,18 @@
       "type": "DF"
     },
     "v186.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v187.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v188.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17545,6 +17669,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c20",
@@ -17589,6 +17714,7 @@
     },
     "v19.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17626,6 +17752,7 @@
     },
     "v190.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17663,6 +17790,7 @@
     },
     "v191.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17700,6 +17828,7 @@
     },
     "v192.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17744,6 +17873,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -17795,6 +17925,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -17838,15 +17969,18 @@
       "type": "DF"
     },
     "v195.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v196.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v197.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17891,6 +18025,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c21",
@@ -17935,6 +18070,7 @@
     },
     "v199.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -17972,6 +18108,7 @@
     },
     "v2.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18009,6 +18146,7 @@
     },
     "v20.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18046,6 +18184,7 @@
     },
     "v200.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18083,6 +18222,7 @@
     },
     "v201.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18127,6 +18267,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -18178,6 +18319,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -18221,15 +18363,18 @@
       "type": "DF"
     },
     "v204.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v205.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v206.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18274,6 +18419,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c22",
@@ -18318,6 +18464,7 @@
     },
     "v208.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18355,6 +18502,7 @@
     },
     "v209.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18392,6 +18540,7 @@
     },
     "v21.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18429,6 +18578,7 @@
     },
     "v210.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18473,6 +18623,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -18524,6 +18675,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -18567,15 +18719,18 @@
       "type": "DF"
     },
     "v213.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v214.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v215.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18620,6 +18775,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c23",
@@ -18671,6 +18827,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -18722,6 +18879,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -18765,15 +18923,18 @@
       "type": "DF"
     },
     "v24.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v25.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v26.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18818,6 +18979,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c2",
@@ -18862,6 +19024,7 @@
     },
     "v28.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18899,6 +19062,7 @@
     },
     "v29.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18936,6 +19100,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -18973,6 +19138,7 @@
     },
     "v30.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19017,6 +19183,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19068,6 +19235,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19111,15 +19279,18 @@
       "type": "DF"
     },
     "v33.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v34.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v35.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19164,6 +19335,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c3",
@@ -19208,6 +19380,7 @@
     },
     "v37.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19245,6 +19418,7 @@
     },
     "v38.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19282,6 +19456,7 @@
     },
     "v39.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19326,6 +19501,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19377,6 +19553,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19428,6 +19605,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19471,15 +19649,18 @@
       "type": "DF"
     },
     "v42.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v43.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v44.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19524,6 +19705,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c4",
@@ -19568,6 +19750,7 @@
     },
     "v46.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19605,6 +19788,7 @@
     },
     "v47.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19642,6 +19826,7 @@
     },
     "v48.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19686,6 +19871,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19737,6 +19923,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19788,6 +19975,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -19831,15 +20019,18 @@
       "type": "DF"
     },
     "v51.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v52.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v53.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19884,6 +20075,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c5",
@@ -19928,6 +20120,7 @@
     },
     "v55.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -19965,6 +20158,7 @@
     },
     "v56.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20002,6 +20196,7 @@
     },
     "v57.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20046,6 +20241,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -20097,6 +20293,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -20140,19 +20337,23 @@
       "type": "DF"
     },
     "v6.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v60.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v61.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v62.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20197,6 +20398,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c6",
@@ -20241,6 +20443,7 @@
     },
     "v64.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20278,6 +20481,7 @@
     },
     "v65.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20315,6 +20519,7 @@
     },
     "v66.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20359,6 +20564,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -20410,6 +20616,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -20453,19 +20660,23 @@
       "type": "DF"
     },
     "v69.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v7.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v70.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v71.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20510,6 +20721,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c7",
@@ -20554,6 +20766,7 @@
     },
     "v73.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20591,6 +20804,7 @@
     },
     "v74.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20628,6 +20842,7 @@
     },
     "v75.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20672,6 +20887,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -20723,6 +20939,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -20766,15 +20983,18 @@
       "type": "DF"
     },
     "v78.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v79.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v8.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20812,6 +21032,7 @@
     },
     "v80.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20856,6 +21077,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c8",
@@ -20900,6 +21122,7 @@
     },
     "v82.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20937,6 +21160,7 @@
     },
     "v83.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -20974,6 +21198,7 @@
     },
     "v84.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -21018,6 +21243,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -21069,6 +21295,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -21112,15 +21339,18 @@
       "type": "DF"
     },
     "v87.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v88.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v89.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -21165,6 +21395,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c0",
@@ -21216,6 +21447,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c9",
@@ -21260,6 +21492,7 @@
     },
     "v91.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -21297,6 +21530,7 @@
     },
     "v92.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -21334,6 +21568,7 @@
     },
     "v93.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -21378,6 +21613,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -21429,6 +21665,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "price",
@@ -21472,15 +21709,18 @@
       "type": "DF"
     },
     "v96.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "DataFrameGroupBy"
     },
     "v97.0": {
+      "module": "pandas.api.typing",
       "repr": "<pandas.api.t...t>",
       "type": "SeriesGroupBy"
     },
     "v98.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -21525,6 +21765,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "c10",

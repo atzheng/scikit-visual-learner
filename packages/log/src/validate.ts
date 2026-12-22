@@ -99,6 +99,7 @@ export function validateLog(x: unknown): EventLog {
     const p = `$.values.${tok}`;
     const vo = obj(v, p);
     str(vo.type, `${p}.type`);
+    if (vo.module !== undefined) str(vo.module, `${p}.module`);
     if (vo.methods !== undefined) {
       arr(vo.methods, `${p}.methods`).forEach((m, k) => {
         const mo = obj(m, `${p}.methods[${k}]`);

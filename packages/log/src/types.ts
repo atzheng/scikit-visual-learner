@@ -89,6 +89,8 @@ export type Preview =
 
 export interface ValueSummary {
   type: string;
+  /** svl-8pm: the module of the object's class (`__main__`: student code). Absent for scalars, when unsure, and in older logs. */
+  module?: string;
   shape?: number[];
   dtype?: string;
   dtypes?: string[];
