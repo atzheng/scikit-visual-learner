@@ -4,7 +4,8 @@ import { useStore } from '../store';
 import { SummaryText } from './SummaryText';
 import { clampStep } from './steps';
 
-/** The run's steps as an ordered list a screen reader can walk. Selecting an item sets the step. */
+/** The run's steps as an ordered list a screen reader can walk. Selecting an item sets the step.
+ *  Not shown at present: the timeline's button for it was removed because it confused students (svl-654). */
 export function EventList() {
   const log = useStore((s) => s.log);
   const model = useStore((s) => s.model);

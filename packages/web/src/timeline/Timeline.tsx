@@ -1,7 +1,6 @@
 import { describeStep, eventLabel, stateAt, summaryText } from '@machines/log';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useStore } from '../store';
-import { EventList } from './EventList';
 import { SummaryText } from './SummaryText';
 import { stepCounter } from './counter';
 import { clampStep, endCue, hasLaterOutput, stepForKey } from './steps';
@@ -9,13 +8,12 @@ import './timeline.css';
 
 const ANNOUNCE_DELAY_MS = 300;
 
-/** Slider over steps 0..N with prev/next, a position-in-line label and a collapsible event list. */
+/** Slider over steps 0..N with prev/next and a position-in-line label. */
 export function Timeline() {
   const model = useStore((s) => s.model);
   const log = useStore((s) => s.log);
   const step = useStore((s) => s.step);
   const setStep = useStore((s) => s.setStep);
-  const [listOpen, setListOpen] = useState(false);
   const max = model?.steps.length ?? 0;
   const cur = clampStep(step, max);
   const event = model && log && cur > 0 ? eventLabel(log, model.steps[cur - 1]!) : null;
@@ -118,14 +116,6 @@ export function Timeline() {
             </span>
           )}
         </output>
-        <button
-          type="button"
-          aria-expanded={listOpen}
-          aria-controls="event-list-region"
-          onClick={() => setListOpen((o) => !o)}
-        >
-          {listOpen ? 'Hide event list' : 'Event list'}
-        </button>
       </div>
       {(cue || moreOutput) && (
         <p className="run-cue" data-testid="run-cue">
@@ -162,9 +152,6 @@ export function Timeline() {
       >
         {announced}
       </p>
-      <div id="event-list-region" hidden={!listOpen}>
-        {listOpen && <EventList />}
-      </div>
     </div>
   );
 }
