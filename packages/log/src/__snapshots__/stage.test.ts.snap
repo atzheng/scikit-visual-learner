@@ -1606,6 +1606,93 @@ exports[`stageAt and shelfOrder on the golden fixtures > edge_nosig 2`] = `
 ]
 `;
 
+exports[`stageAt and shelfOrder on the golden fixtures > edge_pipeline 1`] = `
+[
+  "0: -",
+  "1: L4 import pd [created:import pd]",
+  "2: L5 import Pipeline [created:import Pipeline]",
+  "3: L6 import StandardScaler [created:import StandardScaler]",
+  "4: L7 import SVC [created:import SVC]",
+  "5: L9 read_csv [callee:import pd output:chip(DF)@out:0] {input:filepath_or_buffer="listings.csv"}",
+  "6: L9 DataFrame.dropna [input:chip(DF)@in:self created:df@out:0]",
+  "7: L10 expr [input:df created:X]",
+  "8: L11 expr [input:df output:chip(Series)]",
+  "9: L11 Series.median [input:chip(Series)@in:self] {output:0=162.34}",
+  "10: L11 expr [input:df created:y]",
+  "11: L12 StandardScaler [callee:import StandardScaler created:StandardScaler@out:0]",
+  "12: L12 SVC [callee:import SVC created:SVC@out:0]",
+  "13: L12 expr [input:StandardScaler input:SVC output:chip(list[2])]",
+  "14: L12 Pipeline [callee:import Pipeline input:chip(list[2])@in:steps created:pipe@out:0]",
+  "15: L13 Pipeline.fit [owner:pipe* input:X@in:X input:y@in:y]",
+  "16: L14 Pipeline.score [owner:pipe input:X@in:X input:y@in:y] {output:0=0.6687898089171974}",
+]
+`;
+
+exports[`stageAt and shelfOrder on the golden fixtures > edge_pipeline 2`] = `
+[
+  [
+    "import",
+    "m:6w14qy.0.lg6rbl",
+    0,
+    1,
+  ],
+  [
+    "import",
+    "m:vmonvx.0.19orjc3",
+    1,
+    1,
+  ],
+  [
+    "import",
+    "m:d7veb6.0.c0m4o",
+    2,
+    1,
+  ],
+  [
+    "import",
+    "m:bv2yxp.0.cssmbx",
+    3,
+    1,
+  ],
+  [
+    "instance",
+    "i:wehbtt.0",
+    5,
+    1,
+  ],
+  [
+    "instance",
+    "i:f2rqav.0",
+    6,
+    1,
+  ],
+  [
+    "instance",
+    "i:baf3pv.0",
+    9,
+    1,
+  ],
+  [
+    "instance",
+    "i:vztsot.0",
+    10,
+    1,
+  ],
+  [
+    "instance",
+    "i:ao68pg.0",
+    11,
+    1,
+  ],
+  [
+    "instance",
+    "i:1m4lptt.0",
+    13,
+    1,
+  ],
+]
+`;
+
 exports[`stageAt and shelfOrder on the golden fixtures > edge_repr 1`] = `
 [
   "0: -",
