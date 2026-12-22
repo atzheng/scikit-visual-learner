@@ -2,7 +2,7 @@
 1 (event 0): Imported matplotlib.pyplot as plt.
 2 (event 1): Imported pandas as pd.
 3 (event 2): Called pd.read_csv("listings.csv") from pandas. It created a new DataFrame (500 × 7).
-4 (event 3): Called pd.read_csv("listings.csv").dropna(). It created a new DataFrame (471 × 7), df.
+4 (event 3): Called pd.read_csv("listings.csv").dropna(). It created a new DataFrame (471 × 7). We named it df.
 5 (event 4): Computed df["sqft"], a Series of float64 (471).
 6 (event 5): Called df["sqft"].sort_values(). It created a new Series (471).
 7 (event 6): Called df["sqft"].sort_values().to_numpy(). It created a new array (471).
