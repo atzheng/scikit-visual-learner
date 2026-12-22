@@ -3,9 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
-import { buildGraph, lineStageAt, shelfAt, stageAt, stateAt } from '@machines/log';
+import { buildGraph, lineStageAt, shelfAt, stageAt, stateAt, valueCards } from '@machines/log';
 import type { EventLog, GraphModel, StageParticipant } from '@machines/log';
 import {
+  ARG_MAX_CHARS,
+  argRows,
   capAttrRows,
   cardKey,
   currentFocus,
@@ -18,6 +20,9 @@ import {
   planCreations,
   planMoves,
   planStage,
+  VALUE_CARD_MAX_CHARS,
+  valueCardShown,
+  valueCardSize,
   valueLine,
 } from './twopane';
 import type { PlanWire, Rect, TwoPaneController } from './twopane';
@@ -169,6 +174,91 @@ describe('planStage (pure)', () => {
         edge: 'e1',
       }),
     ).toBe('out  score = 0.93 : float');
+  });
+});
+
+// svl-c10: an inline value was cut to "in  shape =…", which says nothing
+describe('argument and value cards are readable on every fixture step', () => {
+  /** Advance of the 12px mono font (Menlo, DejaVu Sans Mono), and the cards' padding plus border (theme.css). */
+  const CHAR = 7.23;
+  const ARG_CHROME = 19;
+  const VCARD_CHROME = 23;
+  const literal = (text: string, type: string | null = null) =>
+    ({ role: 'input', port: 'in:0', param: 'shape', token: null, text, type, edge: null }) as const;
+
+  test('rows: whole value, else two rows; a value the recorder lacks is said to be missing', () => {
+    expect(argRows(literal('1'))).toEqual(['in  shape = 1']);
+    expect(argRows({ ...literal('"listings.csv"'), param: 'filepath_or_buffer' })).toEqual([
+      'in  filepath_or_buffer =',
+      '  "listings.csv"',
+    ]);
+    expect(argRows(literal('{"alpha": [0.1, 1.0, 10.0]}'))[1]).toBe('  {"alpha": [….0, 10.0]}');
+    expect(argRows(literal('0.123456789012345678901234567'))[1]).toBe('  0.1234567890123456789…');
+    expect(argRows({ ...literal(''), text: null, type: 'list' })).toEqual([
+      'in  shape',
+      '  not recorded : list',
+    ]);
+  });
+
+  test('a long name leaves room for the value on a value card', () => {
+    const card = {
+      id: 'val:x:0',
+      name: 'x',
+      names: [{ name: 'a_rather_long_variable_name_here', from: 0, until: null }],
+      token: 's1',
+      type: 'float',
+      text: '0.14301225707642218',
+      at: 0,
+      until: null,
+      order: 0,
+    };
+    expect(valueCardShown(card)).toBe('a_rath…e_here = 0.1430122…');
+    expect(valueCardShown(card).length).toBeLessThanOrEqual(VALUE_CARD_MAX_CHARS);
+  });
+
+  test('sweep', () => {
+    let args = 0;
+    let cards = 0;
+    for (const n of names) {
+      const log = readLog(n);
+      const model = buildGraph(log, { expanded: new Set() });
+      for (let s = 1; s <= model.steps.length; s++) {
+        const stage = stageAt(model, log, s);
+        if (!stage) continue;
+        for (const v of stage.values) {
+          const where = `${n} step ${s}: ${valueLine(v)}`;
+          const rows = argRows(v);
+          args++;
+          for (const r of rows) {
+            expect(r.length, where).toBeLessThanOrEqual(ARG_MAX_CHARS);
+            expect(r.trim().replace(/^(\.\.\.|…)$/, ''), where).not.toBe('');
+          }
+          expect(rows[0], where).toContain(v.param.slice(0, 8));
+          const shown = rows.join(' ');
+          if (v.text === null) expect(shown, where).toContain('not recorded');
+          else expect(shown, where).toContain(v.text.slice(0, 8));
+          const plan = planStage(
+            stage,
+            () => ({ w: 100, h: 60 }),
+            { w: 120, h: 60, ports: {} },
+            () => false,
+            log,
+          );
+          const longest = Math.max(...plan.values!.cards.flat().map((r) => r.length));
+          expect(plan.values!.w - ARG_CHROME, where).toBeGreaterThanOrEqual(longest * CHAR);
+        }
+      }
+      for (const c of valueCards(log)) {
+        const shown = valueCardShown(c);
+        cards++;
+        expect(shown.length, `${n}: ${shown}`).toBeLessThanOrEqual(VALUE_CARD_MAX_CHARS);
+        expect(valueCardSize(c).w - VCARD_CHROME).toBeGreaterThanOrEqual(shown.length * CHAR);
+        if (c.text !== null) expect(shown).toContain(` = ${c.text.slice(0, 8)}`);
+        else expect(shown.replace(/…/g, '')).not.toBe('');
+      }
+    }
+    expect(args).toBeGreaterThan(100);
+    expect(cards).toBeGreaterThan(5);
   });
 });
 
@@ -1694,7 +1784,7 @@ describe('a compact stage (svl-17v)', () => {
         for (const c of plan.calls)
           if (!c.nested && !c.calleeBox) rects.push([`box#${c.call}`, c.rect]);
         for (const v of plan.valuesAll ?? [])
-          rects.push(['values', { x: v.x, y: v.y, w: v.w, h: v.lines.length * 18 }]);
+          rects.push(['values', { x: v.x, y: v.y, w: v.w, h: v.h }]);
         for (let i = 0; i < rects.length; i++) {
           const [ka, ra] = rects[i]!;
           expect(ra.x).toBeGreaterThanOrEqual(0);

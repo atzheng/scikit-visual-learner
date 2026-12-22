@@ -93,7 +93,16 @@ export interface StagePlan {
   items: PlanItem[];
   wires: PlanWire[];
   /** Inline scalars and literals, one text line each, beside the call box (nested: under the owner). */
-  values: { x: number; y: number; w: number; lines: string[]; call?: number } | null;
+  /** The inline values: one argument card each (`cards`: its rows; `lines`: its full text). */
+  values: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    lines: string[];
+    cards: string[][];
+    call?: number;
+  } | null;
   /**
    * svl-a9e: true when the call is a method drawn inside its owner's card; `box` is then the method's box
    * inside that card (canvas coordinates) and there is no separate call box.
@@ -139,6 +148,26 @@ export function valueCardText(v: ValueCard, names: string[] = v.names.map((n) =>
   const who = [...new Set(names)].join(', ');
   return v.text === null ? who : `${who} = ${v.text}`;
 }
+/** Cuts `s` to `max` characters with "…": in the middle, or at the end (`end`, for numbers: their leading digits matter). */
+function cut(s: string, max: number, end = false): string {
+  if (s.length <= max) return s;
+  if (end) return `${s.slice(0, max - 1)}…`;
+  const head = Math.ceil((max - 1) / 2);
+  return `${s.slice(0, head)}…${s.slice(s.length - (max - 1 - head))}`;
+}
+const cutValue = (s: string, max: number): string => cut(s, max, /^-?[\d.]/.test(s));
+/** A value card always keeps at least this much of its value, however long its names are. */
+const VALUE_MIN_CHARS = 10;
+
+/** What a value card draws (svl-c10): `valueCardText` with long names, then the value, cut to the card's width. */
+export function valueCardShown(v: ValueCard, names?: string[]): string {
+  const text = valueCardText(v, names);
+  if (v.text === null || text.length <= VALUE_CARD_MAX_CHARS) return cut(text, VALUE_CARD_MAX_CHARS);
+  const who = text.slice(0, text.length - v.text.length - 3);
+  const room = VALUE_CARD_MAX_CHARS - 3;
+  const name = cut(who, Math.max(room - v.text.length, room - VALUE_MIN_CHARS));
+  return `${name} = ${cutValue(v.text, room - name.length)}`;
+}
 /** The size of a value card's box (svl-o6m): one line of its text, at most `VALUE_CARD_MAX_CHARS` characters wide. */
 export const VALUE_CARD_MAX_CHARS = 26;
 export function valueCardSize(v: ValueCard): Size {
@@ -152,8 +181,9 @@ export function cardKey(p: StageParticipant, merged: boolean): string {
   return merged && p.object !== null ? `${p.node}#${p.object}` : p.node;
 }
 
-/** Inline values are cut at this many characters; they sit beside the call box unless that is wider than the other. */
-const VALUE_MAX_CHARS = 22;
+/** An argument card's row holds this many characters; the cards sit beside the call box unless that is wider than the other. */
+export const ARG_MAX_CHARS = 24;
+const ARG = { char: 7.3, padX: 20, row: 16, padY: 6, gap: 4 };
 const VALUES_BESIDE_MAX = 400;
 
 /** Does any (axis-aligned) segment of the polyline touch the rect, padded by 6 px? */
@@ -178,10 +208,48 @@ function wireHits(
 const rowWidth = (sizes: Size[]): number =>
   sizes.reduce((a, s) => a + s.w, 0) + Math.max(0, sizes.length - 1) * STAGE.colGap;
 
-/** `in  test_size = 0.2`, `out score = 0.93 : float`: the word, not a colour, says which way it goes. */
+/**
+ * `in  test_size = 0.2`, `out score = 0.93 : float`: the word, not a colour, says which way it goes. A value the
+ * recorder kept none of says so; nothing else (no source expression) stands in for it.
+ */
 export function valueLine(v: StageModel['values'][number]): string {
-  const text = v.text ?? '?';
-  return `${v.role === 'input' ? 'in ' : 'out'}  ${v.param} = ${text}${v.type ? ` : ${v.type}` : ''}`;
+  const head = `${v.role === 'input' ? 'in ' : 'out'}  ${v.param}`;
+  const type = v.type ? ` : ${v.type}` : '';
+  return v.text === null ? `${head}${type} (value not recorded)` : `${head} = ${v.text}${type}`;
+}
+
+/**
+ * The rows of an inline value's card (svl-c10): one row when the whole value fits (the type is left out before
+ * anything is cut), else the parameter on the first row and the value under it. The full line is the tooltip.
+ */
+export function argRows(v: StageModel['values'][number]): string[] {
+  const dir = v.role === 'input' ? 'in ' : 'out';
+  const head = `${dir} ${v.param}`;
+  const type = v.type ? ` : ${v.type}` : '';
+  if (v.text !== null)
+    for (const t of [type, ''])
+      if (`${head} = ${v.text}${t}`.length <= ARG_MAX_CHARS) return [`${head} = ${v.text}${t}`];
+  const room = ARG_MAX_CHARS - 2;
+  const first = `${dir} ${cut(v.param, ARG_MAX_CHARS - dir.length - 3)}${v.text === null ? '' : ' ='}`;
+  if (v.text === null) return [first, `  ${cut(`not recorded${type}`, room)}`];
+  const value = v.text.length + type.length <= room ? `${v.text}${type}` : cutValue(v.text, room);
+  return [first, `  ${value}`];
+}
+
+const argHeight = (rows: string[]): number => rows.length * ARG.row + ARG.padY;
+
+/** The column of argument cards for a call's inline values (at 0, 0). */
+function argBlock(values: StageModel['values']): NonNullable<StagePlan['values']> {
+  const cards = values.map(argRows);
+  const chars = Math.max(...cards.flat().map((r) => r.length));
+  return {
+    x: 0,
+    y: 0,
+    w: Math.ceil(chars * ARG.char) + ARG.padX,
+    h: cards.reduce((a, c) => a + argHeight(c), 0) + (cards.length - 1) * ARG.gap,
+    lines: values.map(valueLine),
+    cards,
+  };
 }
 
 /**
@@ -437,12 +505,8 @@ export function planStage(
 
   let vals: StagePlan['values'] = null;
   if (stage.values.length) {
-    const lines = stage.values.map(valueLine);
-    // a long value is cut at VALUE_MAX_CHARS (the renderer ellipsizes it and keeps the full text as its title),
-    // so one inline value cannot widen the canvas and shrink the stage's zoom
-    const w =
-      Math.ceil(Math.min(VALUE_MAX_CHARS, Math.max(...lines.map((l) => l.length))) * 7.2) + 16;
-    const h = lines.length * 18;
+    const block = argBlock(stage.values);
+    const { w, h } = block;
     let x = boxX + box.w + STAGE.valuesGap + labelW;
     let y = boxY;
     // beside the box would make a wide canvas: put the values under the box's right edge instead when no
@@ -450,14 +514,14 @@ export function planStage(
     if (x + w > VALUES_BESIDE_MAX) {
       const below = { x: Math.max(boxX, boxX + box.w - w), y: boxY + box.h + 6, w, h };
       if (
-        (!outsHere.length || h + 14 <= STAGE.rowGap - 8) &&
+        (!outsHere.length || h <= STAGE.rowGap - 14) &&
         !wires.some((wr) => wireHits(wr.points, below))
       ) {
         x = below.x;
         y = below.y;
       }
     }
-    vals = { x, y, w, lines };
+    vals = { ...block, x, y };
   }
 
   // shift everything so nothing is left of the margin, then size the canvas
@@ -470,7 +534,7 @@ export function planStage(
   const minX = Math.min(0, ...items.map((it) => it.rect.x));
   if (vals) {
     maxX = Math.max(maxX, vals.x + vals.w);
-    maxY = Math.max(maxY, vals.y + vals.lines.length * 18);
+    maxY = Math.max(maxY, vals.y + vals.h);
   }
   const dx = STAGE.margin - minX;
   const dy = STAGE.margin;
@@ -664,10 +728,7 @@ function planNested(
   let vals: StagePlan['values'] = null;
   const valueRows = calls.flatMap((c) => c.stage.values);
   if (valueRows.length) {
-    const lines = valueRows.map(valueLine);
-    const w =
-      Math.ceil(Math.min(VALUE_MAX_CHARS, Math.max(...lines.map((l) => l.length))) * 7.2) + 16;
-    vals = { x: ownerX, y: so.h + 8, w, lines };
+    vals = { ...argBlock(valueRows), x: ownerX, y: so.h + 8 };
   }
 
   // shift so nothing is above or left of the margin, then size the canvas
@@ -681,7 +742,7 @@ function planNested(
   }
   if (vals) {
     maxX = Math.max(maxX, vals.x + vals.w);
-    maxY = Math.max(maxY, vals.y + vals.lines.length * 18);
+    maxY = Math.max(maxY, vals.y + vals.h);
   }
   const dx = STAGE.margin;
   const dy = STAGE.margin - minY;
@@ -1516,7 +1577,7 @@ export async function mountTwoPane(
   function paintValue(box: HTMLElement, value: ValueCard, event: number | null): void {
     const names = valueNames(value, event);
     const shown = valueCardText(value, names.length ? names : [value.name]);
-    box.firstElementChild!.textContent = shown;
+    box.firstElementChild!.textContent = valueCardShown(value, names.length ? names : [value.name]);
     box.title = `${shown}${value.type ? ` (${value.type})` : ''}${
       value.text !== null && reprTruncated(value.text) ? ', shortened' : ''
     }`;
@@ -2788,12 +2849,15 @@ export async function mountTwoPane(
       blk.style.left = `${b.x}px`;
       blk.style.top = `${b.y}px`;
       blk.style.width = `${b.w}px`;
-      for (const l of b.lines) {
-        const row = el(doc, 'div', 'md-stage-value', l);
-        row.title = l;
-        row.setAttribute('role', 'listitem');
-        blk.append(row);
-      }
+      b.cards.forEach((rows, k) => {
+        const full = b.lines[k]!;
+        const card = el(doc, 'div', 'md-stage-value');
+        for (const r of rows) card.append(el(doc, 'div', 'md-stage-value-row', r));
+        card.title = full;
+        card.setAttribute('role', 'listitem');
+        card.setAttribute('aria-label', full.replace(/\s+/g, ' '));
+        blk.append(card);
+      });
       valuesEl.append(blk);
     }
   }
