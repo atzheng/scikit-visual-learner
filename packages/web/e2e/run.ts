@@ -540,7 +540,8 @@ async function main(): Promise<void> {
         // open, close, open again on the same card and step: by key and by click (svl-agv)
         for (const [how, close] of Object.entries(closers)) {
           for (const open of ['i', 'i', 'click']) {
-            if (open === 'click') await box.click({ position: { x: 20, y: 14 } });
+            // inside the header pill: the box's bounds start at its module tag, above the card (svl-17h)
+            if (open === 'click') await box.click({ position: { x: 20, y: 28 } });
             else await page.keyboard.press(open);
             await panel.waitFor({ timeout: 5000 });
             await close();
