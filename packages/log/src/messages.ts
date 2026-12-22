@@ -71,6 +71,11 @@ export interface Doc {
   /** Versioned official page, or null (student code, unknown library). The UI shows it as a plain link. */
   url: string | null;
   source: 'numpydoc' | 'plain' | 'none';
+  /**
+   * With `source: 'none'`: the module holding the target is not imported yet. `RuntimeClient` keeps it only
+   * while no program has started in this worker (after a restart), so the UI can say to run the code.
+   */
+  unloaded?: boolean;
 }
 
 export type ToWorker =

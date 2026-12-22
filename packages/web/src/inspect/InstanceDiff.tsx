@@ -1,6 +1,7 @@
 import { stateAt, type ValueSummary } from '@machines/log';
 import { attrDocTarget } from '@machines/render';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { returnFocus } from '../diagram/focus';
 import { DocsOpenerContext } from '../docs/opener';
 import { useStore } from '../store';
 import { clampStep } from '../timeline/steps';
@@ -70,12 +71,7 @@ export function InstanceDiff() {
     // two-pane: the panel belongs to the clicked card, so closing it forgets the selection
     if (explicitOnly) useStore.setState({ selection: {} });
     if (!lost) return;
-    const card = opener.current?.isConnected
-      ? opener.current
-      : document.querySelector<SVGElement>(
-          `.md-card:not([hidden]) g.md-node[data-node="${CSS.escape(now.node ?? target.node.id)}"]`,
-        );
-    card?.focus();
+    returnFocus(opener.current, now.node ?? target.node.id);
   };
   // Esc closes the panel too (a pinned preview takes the first Esc)
   useEffect(() => {
