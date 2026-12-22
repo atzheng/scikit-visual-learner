@@ -162,7 +162,8 @@ const VALUE_MIN_CHARS = 10;
 /** What a value card draws (svl-c10): `valueCardText` with long names, then the value, cut to the card's width. */
 export function valueCardShown(v: ValueCard, names?: string[]): string {
   const text = valueCardText(v, names);
-  if (v.text === null || text.length <= VALUE_CARD_MAX_CHARS) return cut(text, VALUE_CARD_MAX_CHARS);
+  if (v.text === null || text.length <= VALUE_CARD_MAX_CHARS)
+    return cut(text, VALUE_CARD_MAX_CHARS);
   const who = text.slice(0, text.length - v.text.length - 3);
   const room = VALUE_CARD_MAX_CHARS - 3;
   const name = cut(who, Math.max(room - v.text.length, room - VALUE_MIN_CHARS));
