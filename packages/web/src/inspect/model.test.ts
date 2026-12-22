@@ -7,6 +7,7 @@ import {
   attrRows,
   edgeToken,
   inspectTarget,
+  isDismissed,
   placePopover,
   previewOmitted,
   summaryTitle,
@@ -187,5 +188,26 @@ describe('inspectTarget across a new object', () => {
     const t = inspectTarget(model, {} as EventLog, state, undefined);
     expect(t?.call).toBe(false);
     expect(t?.before).toEqual(t?.after);
+  });
+});
+
+describe('isDismissed', () => {
+  const atClose = { node: 'n1' };
+  const closed = { key: 'n1@3', selection: atClose };
+
+  test('a closed panel does not come back by itself', () => {
+    expect(isDismissed(closed, 'n1@3', atClose)).toBe(true);
+    // the selection was forgotten on close, or a wire was selected since
+    expect(isDismissed(closed, 'n1@3', {})).toBe(true);
+  });
+
+  test('an explicit open of the same card at the same step shows it again', () => {
+    expect(isDismissed(closed, 'n1@3', { node: 'n1' })).toBe(false);
+  });
+
+  test('other cards and steps are not affected', () => {
+    expect(isDismissed(closed, 'n1@4', atClose)).toBe(false);
+    expect(isDismissed(closed, 'n2@3', atClose)).toBe(false);
+    expect(isDismissed(null, 'n1@3', {})).toBe(false);
   });
 });

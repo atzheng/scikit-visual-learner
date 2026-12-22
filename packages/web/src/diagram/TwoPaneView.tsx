@@ -31,8 +31,6 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
   const model = useStore((s) => s.model);
   const running = useStore((s) => s.running);
   const step = useStore((s) => s.step);
-  const showAll = useStore((s) => s.showAllObjects);
-  const setShowAll = useStore((s) => s.setShowAllObjects);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const ctlRef = useRef<TwoPaneController | null>(null);
@@ -144,7 +142,9 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
         if (sideBySide)
           for (const c of shelfSec.querySelectorAll<HTMLElement>('.md-slot:not([hidden]) .md-card'))
             need = Math.max(need, c.offsetWidth);
-        shelfSec.style.minWidth = need ? `${need + 20}px` : '';
+        // 20 is padding, border and slack; the scroll bar's gutter comes on top of it
+        const bar = Math.max(0, shelfSec.offsetWidth - shelfSec.clientWidth - 2);
+        shelfSec.style.minWidth = need ? `${need + 20 + bar}px` : '';
       }
       // what the stage holds besides the canvas: its top (summary, notes, padding) and bottom padding. Not
       // `scrollHeight`: a card sliding in from the shelf inflates it mid-animation.
@@ -206,7 +206,7 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
     if (!ctl || !mounted) return;
     const n = clampStep(step, mounted.model.steps.length);
     // animate only a real one-step move on the controller already showing the previous step: never a
-    // remount, a view switch or the All objects toggle
+    // remount, a view switch
     const prev = applied.current;
     const animate =
       prev !== null &&
@@ -290,23 +290,15 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
   const empty = mounted !== null && mounted.model.nodes.length === 0;
   return (
     <section className="diagram-pane" aria-label="Diagram">
-      <div className="diagram-tools">
-        <button
-          type="button"
-          className="objects-toggle"
-          aria-pressed={showAll}
-          onClick={() => setShowAll(!showAll)}
-          title="Draw every object as a box, instead of folding unnamed one-use temporaries into small chips on their wires"
-        >
-          All objects
-        </button>
-        {running && (
+      {/* The toolbar row, drawn only when it holds something. Buttons added here (Legend, zoom) need it always. */}
+      {running && (
+        <div className="diagram-tools">
           <span className="run-status" role="status">
             <span className="spinner" aria-hidden="true" />
             Running…
           </span>
-        )}
-      </div>
+        </div>
+      )}
       {truncated && (
         <p className="banner" role="status" data-testid="too-many">
           <span aria-hidden="true">⚠ </span>

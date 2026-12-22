@@ -133,9 +133,11 @@ describe('constructor box', () => {
     expect(el(ctor.id).textContent).toContain('(sklearn.linear_model)');
     expect(host.querySelector('.md-callee')).toBeNull();
     const imp = model.nodes.find((n) => n.kind === 'import' && n.name === 'LinearRegression')!;
-    expect(el(imp.id).textContent).toBe('LinearRegression (sklearn.linear_model)');
+    expect(el(imp.id).querySelector('text')!.textContent).toBe(
+      'LinearRegression (sklearn.linear_model)',
+    );
     expect(el(imp.id).getAttribute('aria-label')).toBe(
-      'import LinearRegression from sklearn.linear_model',
+      'import LinearRegression from sklearn.linear_model, press question mark for documentation',
     );
     expect(model.edges.some((e) => e.from.node === imp.id || e.to.node === imp.id)).toBe(false);
     c.setState(stateAt(model, log, 0), log);
@@ -459,6 +461,34 @@ describe('docs on boxes (svl-3ms)', () => {
     expect(host.querySelector('.md-docs-btn')).toBeNull();
     el(fit.id).dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
     expect(docs).toEqual([]);
+  });
+});
+
+describe('docs of imports, definitions and calls (svl-2k0)', () => {
+  test('an import block and a definition block document what their statement bound', async () => {
+    const { model, laid } = await prepare('edge_student_fn');
+    const imp = model.nodes.find((n) => n.kind === 'import')!;
+    const def = model.nodes.find((n) => n.kind === 'def' && n.name === 'load')!;
+    if (imp.kind !== 'import' || def.kind !== 'def') throw new Error('unexpected');
+    expect(nodeDocTarget(model, imp)).toEqual({ module: null, name: imp.name, site: imp.site });
+    expect(nodeDocTarget(model, def)).toEqual({
+      module: '__main__',
+      name: 'load',
+      site: def.site,
+    });
+    // a call of the student's function names the definition it ran
+    expect(nodeDocTarget(model, callNode(model, 'load'))).toEqual({
+      module: '__main__',
+      name: 'load',
+      site: def.site,
+    });
+    const c = setup();
+    c.setGraph(model, laid);
+    for (const id of [imp.id, def.id]) {
+      el(id).dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+      expect(el(id).getAttribute('aria-label')).toContain('press question mark for documentation');
+    }
+    expect(docs.map((d) => d.node)).toEqual([imp.id, def.id]);
   });
 });
 

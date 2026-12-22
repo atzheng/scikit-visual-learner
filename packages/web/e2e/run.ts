@@ -512,20 +512,6 @@ async function main(): Promise<void> {
 
     await core(page);
 
-    await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
-      await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
-      await page.reload();
-      await waitReady(page, LONG);
-      await page.getByTestId('twopane').waitFor({ timeout: 5000 });
-      check((await page.locator('.diagram-viewport').count()) === 0, 'the full diagram is shown');
-      for (const name of ['Shelf and stage', 'Full diagram'])
-        check((await page.getByRole('button', { name }).count()) === 0, `"${name}" is still there`);
-      check((await page.getByRole('group', { name: 'View' }).count()) === 0, 'view switch shown');
-      await runAndWait(page);
-      await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
-    });
-
-    // after the reload above, so no panel closed by an earlier check is still remembered as dismissed
     await step(
       'two-pane: the panel stays closed until I is pressed on a focused card',
       async () => {
@@ -537,17 +523,51 @@ async function main(): Promise<void> {
           (await panel.count()) === 0,
           'the attribute panel opened by itself in the two-pane view',
         );
-        const box = page.locator('.md-stage .md-card:not([hidden]) g.md-node[data-node]').first();
+        const first = page.locator('.md-stage .md-card:not([hidden]) g.md-node[data-node]').first();
+        // by id: opening can move the step, and another card may then come first
+        const id = await first.getAttribute('data-node');
+        const box = page.locator(`.md-card:not([hidden]) g.md-node[data-node="${id}"]`).first();
         check(
           /(^| )I( |$)/.test((await box.getAttribute('aria-keyshortcuts')) ?? ''),
           'the card does not advertise I in aria-keyshortcuts',
         );
         await box.focus();
-        await page.keyboard.press('i');
-        await panel.waitFor({ timeout: 5000 });
-        await panel.getByRole('button', { name: 'Close attributes panel' }).click();
+        const focused = () => box.evaluate((e) => e === document.activeElement);
+        const closers = {
+          button: () => panel.getByRole('button', { name: 'Close attributes panel' }).click(),
+          Escape: () => page.keyboard.press('Escape'),
+        };
+        // open, close, open again on the same card and step: by key and by click (svl-agv)
+        for (const [how, close] of Object.entries(closers)) {
+          for (const open of ['i', 'i', 'click']) {
+            if (open === 'click') await box.click({ position: { x: 20, y: 14 } });
+            else await page.keyboard.press(open);
+            await panel.waitFor({ timeout: 5000 });
+            await close();
+            await panel.waitFor({ state: 'detached', timeout: 5000 });
+            check(await focused(), `closing by ${how} after ${open} did not focus the card`);
+          }
+        }
       },
     );
+
+    await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
+      await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
+      await page.reload();
+      await waitReady(page, LONG);
+      await page.getByTestId('twopane').waitFor({ timeout: 5000 });
+      check((await page.locator('.diagram-viewport').count()) === 0, 'the full diagram is shown');
+      for (const name of ['Shelf and stage', 'Full diagram'])
+        check((await page.getByRole('button', { name }).count()) === 0, `"${name}" is still there`);
+      check((await page.getByRole('group', { name: 'View' }).count()) === 0, 'view switch shown');
+      await runAndWait(page);
+      check(
+        (await page.getByRole('button', { name: 'All objects' }).count()) === 0,
+        '"All objects" is still there',
+      );
+      check((await page.locator('.diagram-tools').count()) === 0, 'an empty toolbar row is shown');
+      await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
+    });
 
     await step('output hides when stepping back', async () => {
       await gotoStep(page, (await stepCount(page)).m);
