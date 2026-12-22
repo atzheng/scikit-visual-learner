@@ -512,6 +512,20 @@ async function main(): Promise<void> {
 
     await core(page);
 
+    await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
+      await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
+      await page.reload();
+      await waitReady(page, LONG);
+      await page.getByTestId('twopane').waitFor({ timeout: 5000 });
+      check((await page.locator('.diagram-viewport').count()) === 0, 'the full diagram is shown');
+      for (const name of ['Shelf and stage', 'Full diagram'])
+        check((await page.getByRole('button', { name }).count()) === 0, `"${name}" is still there`);
+      check((await page.getByRole('group', { name: 'View' }).count()) === 0, 'view switch shown');
+      await runAndWait(page);
+      await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
+    });
+
+    // after the reload above, so no panel closed by an earlier check is still remembered as dismissed
     await step(
       'two-pane: the panel stays closed until I is pressed on a focused card',
       async () => {
@@ -534,19 +548,6 @@ async function main(): Promise<void> {
         await panel.getByRole('button', { name: 'Close attributes panel' }).click();
       },
     );
-
-    await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
-      await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
-      await page.reload();
-      await waitReady(page, LONG);
-      await page.getByTestId('twopane').waitFor({ timeout: 5000 });
-      check((await page.locator('.diagram-viewport').count()) === 0, 'the full diagram is shown');
-      for (const name of ['Shelf and stage', 'Full diagram'])
-        check((await page.getByRole('button', { name }).count()) === 0, `"${name}" is still there`);
-      check((await page.getByRole('group', { name: 'View' }).count()) === 0, 'view switch shown');
-      await runAndWait(page);
-      await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
-    });
 
     await step('output hides when stepping back', async () => {
       await gotoStep(page, (await stepCount(page)).m);
