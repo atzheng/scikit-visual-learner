@@ -389,9 +389,7 @@ describe('every fixture, every step', () => {
           );
           expect(stops.length).toBeLessThanOrEqual(1);
         }
-        const names = [
-          ...host.querySelectorAll('.md-node[aria-label], .md-chip-toggle, .md-vcard'),
-        ]
+        const names = [...host.querySelectorAll('.md-node[aria-label], .md-chip-toggle, .md-vcard')]
           .filter((e) => !e.closest('[hidden]') && !e.classList.contains('md-hidden'))
           .map((e) => e.getAttribute('aria-label'));
         expect(names.filter((n, k) => names.indexOf(n) !== k)).toEqual([]);
@@ -2371,17 +2369,22 @@ describe('a temporary shown as a card (svl-44t)', () => {
   }, 240000);
 
   /** The first step of `golden_linreg` with a chip on the stage, and that chip. */
-  async function atChip(): Promise<{ model: GraphModel; log: EventLog; step: number }> {
-    const { model, log } = await open('golden_linreg');
+  async function atChip(): Promise<{ step: number; docs: string[] }> {
+    const log = readLog('golden_linreg');
+    const model = buildGraph(log, { expanded: new Set() });
+    host = document.createElement('div');
+    document.body.append(host);
+    const docs: string[] = [];
+    tp = await mountTwoPane(host, model, log, { measure, onOpenDocs: (t) => docs.push(t.name) });
     for (let s = 1; s <= model.steps.length; s++) {
-      tp!.setStep(s);
-      if (toggles().length) return { model, log, step: s };
+      tp.setStep(s);
+      if (toggles().length) return { step: s, docs };
     }
     throw new Error('no chip');
   }
 
   test('the control opens and folds: state, name, focus, and the card says what an object card says', async () => {
-    const { step } = await atChip();
+    const { step, docs } = await atChip();
     const before = JSON.stringify(tp!.plan);
     const toggle = toggles()[0]!;
     const key = toggle.parentElement!.dataset.card!;
@@ -2398,6 +2401,10 @@ describe('a temporary shown as a card (svl-44t)', () => {
     expect(card.querySelector('g.md-node')!.getAttribute('aria-label')).toContain(
       'press question mark for documentation',
     );
+    card
+      .querySelector('g.md-node')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    expect(docs).toEqual(['DataFrame']);
     expect(tp!.step).toBe(step);
     toggle.click();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');

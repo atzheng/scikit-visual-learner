@@ -94,8 +94,7 @@ export function InstanceDiff() {
 
   const rows = attrRows(target.before, target.after, log.values);
   const temporary = openChips.has(target.node.id) && !folded?.nodes.includes(target.node);
-  const title =
-    target.node.varName ?? `${temporary ? 'temporary ' : ''}${target.node.className}`;
+  const title = target.node.varName ?? `${temporary ? 'temporary ' : ''}${target.node.className}`;
   const changedCount = rows.filter((r) => r.changed).length;
   const toggle = (id: string) => setOpen(open === id ? null : id);
   const openDocs = (name: string) => {
