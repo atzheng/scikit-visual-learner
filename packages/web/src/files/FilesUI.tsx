@@ -1,25 +1,26 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DATASETS } from '../course';
 import './files.css';
-import { addUploads, useFiles } from './filesStore';
+import { useFiles } from './filesStore';
+import { openFiles, useOpened } from './openFiles';
 
-/** Toolbar button that opens the file picker for CSVs. */
+/** Toolbar button that opens the file picker: code goes to the editor, CSVs to the data files. */
 export function UploadButton() {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <button type="button" onClick={() => input.current?.click()}>
-        Upload CSV
+        Open code or CSV
       </button>
       <input
         ref={input}
         type="file"
-        accept=".csv,text/csv"
+        accept=".py,.ipynb,.csv,text/csv,text/x-python"
         multiple
         hidden
         data-testid="upload-input"
         onChange={(e) => {
-          void addUploads([...(e.target.files ?? [])]);
+          void openFiles([...(e.target.files ?? [])]);
           e.target.value = ''; // the same file can be chosen again
         }}
       />
@@ -27,13 +28,20 @@ export function UploadButton() {
   );
 }
 
-/** Drop CSV files onto the editor. Other drops (text) are left to the editor. */
+/**
+ * Drop code or CSV files onto the editor. The capture phase keeps both the browser (which would
+ * navigate to the file) and CodeMirror (which would insert its text) from handling them. Other
+ * drops (text) are left to the editor.
+ */
 export function useDropUpload(): void {
   useEffect(() => {
     const hasFiles = (e: DragEvent) =>
       !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-    const inEditor = (e: DragEvent) =>
-      e.target instanceof Element && !!e.target.closest('#pane-editor');
+    const inEditor = (e: DragEvent) => {
+      const t = e.target;
+      const el = t instanceof Element ? t : t instanceof Node ? t.parentElement : null;
+      return !!el?.closest('#pane-editor');
+    };
     const over = (e: DragEvent) => {
       if (!hasFiles(e) || !inEditor(e)) return;
       e.preventDefault();
@@ -43,15 +51,49 @@ export function useDropUpload(): void {
       if (!hasFiles(e) || !inEditor(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      void addUploads([...(e.dataTransfer?.files ?? [])]);
+      void openFiles([...(e.dataTransfer?.files ?? [])]);
     };
+    document.addEventListener('dragenter', over, true);
     document.addEventListener('dragover', over, true);
     document.addEventListener('drop', drop, true);
     return () => {
+      document.removeEventListener('dragenter', over, true);
       document.removeEventListener('dragover', over, true);
       document.removeEventListener('drop', drop, true);
     };
   }, []);
+}
+
+/** Says which file replaced the code and how to get the old code back. */
+export function OpenedNotice() {
+  const { name, fromLink } = useOpened();
+  const text = name
+    ? `Opened ${name}. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.${
+        fromLink
+          ? ' This page came from a link, so a reload shows your earlier code, not this file.'
+          : ''
+      }`
+    : '';
+  // The live region is mounted empty and filled a moment later, so screen readers announce it.
+  const [shown, setShown] = useState('');
+  useEffect(() => {
+    if (!text) return setShown('');
+    const t = window.setTimeout(() => setShown(text), 50);
+    return () => window.clearTimeout(t);
+  }, [text]);
+  return (
+    <div className={name ? 'banner' : 'banner-hidden'} data-testid="opened-notice">
+      <span aria-hidden="true">ⓘ</span>
+      <span className="banner-text" role="status">
+        {shown}
+      </span>
+      {name && (
+        <button type="button" onClick={() => useOpened.setState({ name: null })}>
+          Dismiss
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Course datasets and the student's files, with row counts, plus upload warnings. */

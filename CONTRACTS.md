@@ -54,7 +54,7 @@ packages/web/             @machines/web — Vite + React app
   src/inspect/Preview.tsx  inspect/InstanceDiff.tsx
   src/output/OutputPane.tsx  output/Traceback.tsx
   src/share/link.ts
-  src/files/upload.ts  src/storage/autosave.ts
+  src/files/upload.ts  files/notebook.ts  files/openFiles.ts  src/storage/autosave.ts
   src/sw.ts               service worker
 scripts/                  measure.ts (section 9), gen-fixtures (python -m machines.tools.gen_fixtures)
 python/machines/tools/gen_fixtures.py
