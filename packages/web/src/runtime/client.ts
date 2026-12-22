@@ -115,6 +115,10 @@ export class RuntimeClient {
   private readyWaiters: Waiter[] = [];
   private fileWaiters = new Map<string, Waiter[]>();
   private nextDocId = 1;
+  /** A program has started in this worker: from then on, what is not imported is not missing for want of a run. */
+  private ran = false;
+  /** Why the current worker failed to load: it is terminated, so it can answer nothing. */
+  private loadError: string | null = null;
   private docWaiters = new Map<number, { resolve(d: Doc): void; reject(e: Error): void }>();
   /** Docs by target; in-flight requests are shared. Failures are dropped so the next ask retries. */
   private docCache = new Map<string, Promise<Doc>>();
@@ -168,6 +172,8 @@ export class RuntimeClient {
    * during a run waits for it) and the answer is cached per target. Rejects if the worker restarts first.
    */
   docs(target: DocTarget): Promise<Doc> {
+    if (this.loadError !== null)
+      return Promise.reject(new Error(`Python failed to load: ${this.loadError}`));
     const key = docKey(target);
     const hit = this.docCache.get(key);
     if (hit) return hit;
@@ -205,6 +211,8 @@ export class RuntimeClient {
   }
 
   private spawn(): void {
+    this.ran = false;
+    this.loadError = null;
     if (this.isolated) {
       this.interrupt = new Int32Array(new SharedArrayBuffer(4));
       this.currentCall = new Int32Array(new SharedArrayBuffer(8));
@@ -245,7 +253,8 @@ export class RuntimeClient {
       case 'docs': {
         const w = this.docWaiters.get(msg.reqId);
         this.docWaiters.delete(msg.reqId);
-        w?.resolve(msg.doc);
+        const { unloaded, ...doc } = msg.doc;
+        w?.resolve(unloaded && !this.ran ? msg.doc : doc);
         return;
       }
       default:
@@ -260,6 +269,8 @@ export class RuntimeClient {
     if (msg.type === 'started') {
       // The wall clock starts when the student's code does.
       a.started = true;
+      // a syntax error, or a Stop before the program began, sends `started` with no sites
+      if (msg.sites.length > 0) this.ran = true;
       clearTimeout(a.wallTimer);
       if (a.reason) {
         this.interruptNow(); // a stop requested before `started` is applied now; its 2 s timer is already running
@@ -339,6 +350,7 @@ export class RuntimeClient {
     }
     if (this.state === 'loading' || this.state === 'restarting') {
       // Failed while loading: don't loop. `restart()` tries again.
+      this.loadError = message;
       this.setState('loading');
       this.opts.onError?.(message, 'load');
       for (const w of this.readyWaiters.splice(0)) w.reject(new Error(message));

@@ -3,6 +3,7 @@ import type { MethodDocTarget } from '@machines/render';
 import { useCallback, useRef, useState } from 'react';
 import { DocsPanel } from '../docs/DocsPanel';
 import { docRequest } from '../docs/model';
+import { returnFocus } from './focus';
 import { useStore } from '../store';
 
 /**
@@ -48,14 +49,16 @@ export function useDocs() {
   const step = useStore((s) => s.step);
   const [docs, setDocs] = useState<{ target: DocTarget; nodeId: string } | null>(null);
   const docsOpener = useRef<Element | null>(null);
+  const docsNode = useRef('');
   const closeDocs = useCallback(() => {
     setDocs(null);
     const o = docsOpener.current;
     docsOpener.current = null;
-    if (o instanceof HTMLElement || o instanceof SVGElement) o.focus();
+    returnFocus(o, docsNode.current);
   }, []);
   const openDocs = useCallback((t: MethodDocTarget, nodeId: string) => {
     docsOpener.current ??= document.activeElement;
+    docsNode.current = nodeId;
     const { runSource, log } = useStore.getState();
     setDocs({ target: docRequest(t, runSource, log), nodeId });
   }, []);

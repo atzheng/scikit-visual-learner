@@ -652,8 +652,10 @@ export interface NodeHandle {
   ports?: Map<string, PortDom>;
   /** Instances with a "more methods" list. */
   more?: MoreDom;
-  /** Label base for aria-label. */
+  /** Label base for aria-label: what the box is, and its module. Put together by `boxLabel`. */
   label: string;
+  /** The box has documentation, so its name says how to open it. */
+  docs?: boolean;
 }
 export interface PortDom {
   g: SVGGElement;
@@ -785,6 +787,16 @@ function buildCall(
   return ports;
 }
 
+export const DOCS_HINT = ', press question mark for documentation';
+
+/**
+ * The one place a box's accessible name is put together (svl-wh1): what it is and its module, how to open its
+ * docs, then what the step says about it. The two-pane stage adds its own suffix after this.
+ */
+function boxLabel(h: NodeHandle, atStep = ''): string {
+  return `${h.label}${h.docs ? DOCS_HINT : ''}${atStep}`;
+}
+
 /** `uid` makes the arrow marker id unique per diagram (several can share a page). */
 export function buildSvg(
   doc: Document,
@@ -847,7 +859,6 @@ export function buildSvg(
       g.setAttribute('tabindex', '0');
       g.setAttribute('role', 'button');
     }
-    g.setAttribute('aria-label', label);
     const h: NodeHandle = { id: n.id, node: n, laid: ln, g, stateEls: [g], label };
 
     switch (n.kind) {
@@ -1021,7 +1032,7 @@ export function buildSvg(
     if (opts.docs && nodeDocTarget(model, n)) {
       // The "?" docs button on the box corner. Mouse only: keyboard users press "?" on the focused box.
       g.setAttribute('aria-keyshortcuts', '?');
-      g.setAttribute('aria-label', `${label}, press question mark for documentation`);
+      h.docs = true;
       const btn = s(doc, 'g', { 'data-docs-btn': n.id, 'aria-hidden': 'true' }, 'md-docs-btn');
       btn.append(
         s(doc, 'title', {}, '', 'Show documentation'),
@@ -1030,6 +1041,7 @@ export function buildSvg(
       );
       g.append(btn);
     }
+    g.setAttribute('aria-label', boxLabel(h));
     g.append(
       s(
         doc,
@@ -1133,8 +1145,7 @@ function tagModules(dom: SvgDom, log: EventLog): void {
     // not twice: `function f from sklearn.x` and every import already name it
     if (n.kind === 'import' || new RegExp(`from ${pkg}(?![\\w])`).test(h.label)) continue;
     h.label = `${h.label}, ${moduleTitle(pkg)}`;
-    const label = h.g.getAttribute('aria-label') ?? '';
-    h.g.setAttribute('aria-label', `${label}, ${moduleTitle(pkg)}`);
+    h.g.setAttribute('aria-label', boxLabel(h));
   }
 }
 
@@ -1419,8 +1430,7 @@ export function applyState(
       h.node.kind === 'instance' ? aliasText(h.node, state.aliases.get(h.id) ?? []) : null;
     if (h.title && h.node.kind === 'instance')
       setText(h.title, instanceTitleWith(h.node, state.aliases.get(h.id) ?? []));
-    let aria =
-      h.label +
+    let atStep =
       (uncalled ? ', not called yet' : '') +
       (b ? `, run ${b.k} of ${b.n}` : '') +
       (aliasShown !== null ? `, also named ${aliasShown}` : '') +
@@ -1492,7 +1502,7 @@ export function applyState(
           // roving: the box is the tab stop, mount.ts moves focus between rows with the arrow keys
           setAttr(r.g, 'tabindex', '-1');
           setAttr(r.g, 'aria-keyshortcuts', '?');
-          setAttr(r.g, 'aria-label', `${row.name}, press question mark for documentation`);
+          setAttr(r.g, 'aria-label', `${row.name}${DOCS_HINT}`);
         }
         toggle(r.g, 'md-data', row.data === true);
         const isChanged = ownsCurrent && !row.param && changed.has(row.name);
@@ -1511,10 +1521,10 @@ export function applyState(
         .filter((r) => ownsCurrent && !r.param && changed.has(r.name))
         .map((r) => r.name);
       if (attrLine.length > 0) {
-        aria = `${aria}, changed: ${attrLine.join(', ')}`;
+        atStep = `${atStep}, changed: ${attrLine.join(', ')}`;
       }
     }
-    setAttr(h.g, 'aria-label', aria);
+    setAttr(h.g, 'aria-label', boxLabel(h, atStep));
   }
 
   for (const h of dom.edges.values()) {
