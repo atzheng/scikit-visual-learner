@@ -679,6 +679,74 @@ async function main(): Promise<void> {
       );
     });
 
+    await step('open a notebook with a magic, run it, undo, and drop a .py', async () => {
+      const before = 'e2e_before = 1\n';
+      await setSource(page, before);
+      const editorText = async () => (await page.locator('.cm-content').textContent()) ?? '';
+      const notebook = {
+        cells: [
+          { cell_type: 'markdown', source: '# e2e_markdown' },
+          { cell_type: 'code', source: ['%matplotlib inline\n', 'e2e_nb = 6 * 7\n'] },
+          { cell_type: 'code', source: '!pip install pandas\nprint("nb", e2e_nb)' },
+        ],
+        nbformat: 4,
+      };
+      // the keyboard path to the picker
+      const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+      await page.getByRole('button', { name: 'Open code or CSV' }).focus();
+      await page.keyboard.press('Enter');
+      await (
+        await chooser
+      ).setFiles({
+        name: 'lesson.ipynb',
+        mimeType: 'application/x-ipynb+json',
+        buffer: Buffer.from(JSON.stringify(notebook)),
+      });
+      const notice = page.getByTestId('opened-notice').getByRole('status');
+      await notice.filter({ hasText: /Opened lesson\.ipynb.*Undo/ }).waitFor({ timeout: 5000 });
+      const opened = await editorText();
+      check(/# %% cell 2/.test(opened), 'the second cell is not in the editor');
+      check(/# !pip install pandas/.test(opened), 'the shell line was not commented out');
+      check(!/e2e_markdown/.test(opened), 'markdown was loaded');
+      await shotBothThemes(page, '09-opened-notebook');
+      await runToEnd(page);
+      check(
+        /nb 42/.test((await page.getByRole('region', { name: 'Output' }).textContent()) ?? ''),
+        'the notebook code did not run',
+      );
+      await page.locator('.cm-content').focus();
+      await page.keyboard.press('ControlOrMeta+z');
+      check((await editorText()).trim() === before.trim(), 'undo did not restore the old code');
+
+      // A drop on the editor: handled once (not also inserted by CodeMirror), no navigation.
+      const drop = (name: string, text: string) =>
+        page.evaluate(
+          ([name, text]) => {
+            const data = new DataTransfer();
+            data.items.add(new File([text!], name!));
+            const init = { dataTransfer: data, bubbles: true, cancelable: true };
+            const target = document.querySelector('.cm-content')!;
+            return ['dragover', 'drop'].every(
+              (type) => !target.dispatchEvent(new DragEvent(type, init)),
+            );
+          },
+          [name, text],
+        );
+      check(await drop('dropped.py', 'e2e_dropped = 2\n'), 'the drop was not prevented');
+      await notice.filter({ hasText: /Opened dropped\.py/ }).waitFor({ timeout: 5000 });
+      await page.waitForTimeout(300); // CodeMirror would insert a dropped file's text a tick later
+      check((await editorText()) === 'e2e_dropped = 2', `editor holds "${await editorText()}"`);
+
+      check(await drop('broken.ipynb', 'not json'), 'the bad drop was not prevented');
+      await page
+        .getByTestId('file-notes')
+        .getByText(/not valid JSON/)
+        .waitFor({ timeout: 5000 });
+      check((await editorText()) === 'e2e_dropped = 2', 'a bad file changed the editor');
+      await shotBothThemes(page, '10-bad-notebook');
+      await page.getByTestId('file-notes').getByRole('button', { name: 'Dismiss' }).click();
+    });
+
     await step('share link round-trip', async () => {
       const marker = 'e2e_share_marker = 12345';
       const src = `${marker}\nprint(e2e_share_marker)\n`;

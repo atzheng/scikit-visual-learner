@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
-import { FileList, UploadButton, useDropUpload } from './files/FilesUI';
+import { FileList, OpenedNotice, UploadButton, useDropUpload } from './files/FilesUI';
 import { AutosaveNotice } from './storage/notice';
 import { DiagramPane } from './diagram/DiagramPane';
 import { InstanceDiff } from './inspect/InstanceDiff';
@@ -212,6 +212,7 @@ export function App() {
         <Toolbar />
         <LinkBanner />
         <FileList />
+        <OpenedNotice />
         <AutosaveNotice />
       </div>
       <main
