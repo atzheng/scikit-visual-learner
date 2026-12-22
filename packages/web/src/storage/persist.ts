@@ -3,7 +3,7 @@ import { setBaseline, useShare } from '../share/shareState';
 import { useStore } from '../store';
 import { useAutosaveNotice } from './notice';
 import { chooseInitial, createAutosaver, getLocalStorage, readAutosave } from './autosave';
-import { loadLinkWork, noteSaved, refreshSlots, setFlush, useLinkWork } from './linkWork';
+import { loadLinkWork, refreshList, saveLink, setFlush } from './linkWork';
 
 /**
  * Restores the autosaved code (unless the URL carries a share link) and starts saving edits.
@@ -20,23 +20,14 @@ export function initPersistence(): void {
   setBaseline(initial.source);
   const saver = createAutosaver({
     kv,
-    state: () => {
-      const { origin, source } = useStore.getState();
-      return {
-        origin,
-        source,
-        linkSource: useShare.getState().linkSource,
-        mine: useLinkWork.getState().mine,
-        files: useLinkWork.getState().files,
-      };
-    },
-    onSaveLink: noteSaved,
+    state: () => ({ ...useStore.getState(), linkSource: useShare.getState().linkSource }),
+    saveLink,
     starter: STARTER_EXAMPLE,
     onFail: () => useAutosaveNotice.setState({ failed: true }),
   });
   setFlush(() => saver.flush());
   loadLinkWork();
-  window.addEventListener('storage', refreshSlots); // another tab saved
+  window.addEventListener('storage', refreshList); // another tab saved
   useStore.subscribe((s, prev) => {
     if (s.source !== prev.source || s.origin !== prev.origin) saver.schedule();
   });

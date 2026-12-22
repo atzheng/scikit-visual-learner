@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { STARTER_EXAMPLE } from '../course';
 import { addLinkFiles } from '../files/filesStore';
 import { getLocalStorage, readAutosave } from '../storage/autosave';
-import { flushAutosave, forgetRestore, startNewWork } from '../storage/linkWork';
+import { replaceDocument } from '../storage/linkWork';
 import { useStore } from '../store';
 import { decodeShare, fragmentPayload } from './link';
 import { hasUnsavedWork, nextOrigin } from './origin';
@@ -74,26 +74,27 @@ export async function loadFromHash(
   ) {
     return;
   }
-  flushAutosave(); // the latest keystrokes, before the editor is replaced
-  forgetRestore();
-  startNewWork(Object.keys(r.payload.files ?? {}));
-  baseline = r.payload.code;
-  useShare.setState({ linkSource: r.payload.code, loadError: null });
-  useStore.setState({ source: r.payload.code, origin: 'link' });
+  replaceDocument(
+    () => {
+      baseline = r.payload.code;
+      useShare.setState({ linkSource: r.payload.code, loadError: null });
+      useStore.setState({ source: r.payload.code, origin: 'link' });
+    },
+    Object.keys(r.payload.files ?? {}),
+  );
   if (r.payload.files) await addLinkFiles(r.payload.files);
 }
 
 /** Leave link code and go back to the reader's own code: the autosave, else the starter example. */
 export function backToMyCode(): void {
   loadSeq++;
-  flushAutosave(); // the latest keystrokes on the link code go to their slot
-  forgetRestore();
-  startNewWork([]);
-  const saved = readAutosave(getLocalStorage());
-  const source = saved ?? STARTER_EXAMPLE;
-  baseline = source;
-  useShare.setState({ linkSource: null });
-  useStore.setState({ source, origin: saved === null ? 'starter' : 'autosave' });
+  replaceDocument(() => {
+    const saved = readAutosave(getLocalStorage());
+    const source = saved ?? STARTER_EXAMPLE;
+    baseline = source;
+    useShare.setState({ linkSource: null });
+    useStore.setState({ source, origin: saved === null ? 'starter' : 'autosave' });
+  }, []);
   clearHash();
   const ed = document.querySelector<HTMLElement>('#pane-editor .cm-content');
   (ed ?? document.getElementById('pane-editor'))?.focus();

@@ -1,51 +1,42 @@
 import { useEffect, useState } from 'react';
 import { useFiles } from '../files/filesStore';
+import { dismissOpened } from '../files/openFiles';
 import { useStore } from '../store';
-import {
-  atRisk,
-  canRestore,
-  dismissLinkWork,
-  missingFiles,
-  noticeKey,
-  offerOf,
-  restoreFromMenu,
-  restoreOffer,
-  useLinkWork,
-} from './linkWork';
+import { getLocalStorage } from './autosave';
+import { MAX_WORKS, digest, readList, workLabel } from './linkList';
+import { dismissLinkWork, missingFiles, offerOf, restoreWork, useLinkWork } from './linkWork';
+import './linkWork.css';
 
-/** Offers the reader's saved changes to link code, and says what happened after a restore. */
+/** Restores, and drops the notice about an opened file, which is no longer in the editor. */
+function restore(id: string): boolean {
+  const done = restoreWork(id);
+  if (done) dismissOpened();
+  return done;
+}
+
+/** Offers the newest saved changes to link code, and says what happened after a restore. */
 export function RestoreNotice() {
-  const { slots, mine, dismissed, restored } = useLinkWork();
+  const { list, doc, dismissed, restored } = useLinkWork();
   const source = useStore((s) => s.source);
   const origin = useStore((s) => s.origin);
   const loaded = useFiles((s) => s.files);
-  const offer = offerOf(slots, source, mine);
-  const risk = atRisk(slots, source, origin);
-  const hidden = offer !== null && dismissed.includes(noticeKey(offer, risk));
+  const offer = offerOf(list, doc, source);
+  const hidden = offer !== null && dismissed.includes(digest(offer.source));
   const work = restored ?? (hidden ? null : offer);
-  const two = slots.cur && slots.prev && slots.cur.code !== slots.prev.code;
 
   let text = '';
   if (work) {
     if (restored) {
       text =
         'Restored your changes. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.';
-      if (offer) text += ' Your changes to other linked code are saved too.';
-    } else if (risk) {
-      text =
-        'Two sets of changes to code from links are saved in this browser, and only two are kept. If you change this code, the older set is thrown away.';
+    } else if (origin === 'link') {
+      text = 'You have changes to code from a link saved in this browser.';
     } else {
-      text =
-        origin === 'link'
-          ? 'You have changes to code from a link saved in this browser.'
-          : 'You changed code from a link earlier, and your changes are saved in this browser.';
-      if (two && offer === slots.cur && source !== slots.prev?.code) {
-        text += ' An older set of changes is saved too.';
-      }
+      text = 'You changed code from a link earlier, and your changes are saved in this browser.';
     }
     const missing = missingFiles(work, loaded);
     if (missing.length) {
-      text += ` The data that came with the link (${missing.join(', ')}) is not kept. To get it back, open the link again, then choose Menu, “Restore changed link code”.`;
+      text += ` The data that came with the link (${missing.join(', ')}) is not kept. To get it back, open the link again, then choose your changes in the Menu.`;
     }
   }
   // The live region is mounted empty and filled a moment later, so screen readers announce it.
@@ -62,9 +53,9 @@ export function RestoreNotice() {
       <span className="banner-text" role="status">
         {shown}
       </span>
-      {work && offer && (
-        <button type="button" onClick={restoreOffer}>
-          {restored ? 'Restore the other changes' : 'Restore'}
+      {work && !restored && (
+        <button type="button" onClick={() => restore(work.id)}>
+          Restore
         </button>
       )}
       {work && (
@@ -76,22 +67,31 @@ export function RestoreNotice() {
   );
 }
 
-/** Menu entry, there as long as something is saved. Rendered each time the menu opens. */
-export function RestoreMenuItem({ onDone }: { onDone(): void }) {
-  if (!canRestore()) return null;
+/** The saved works that are not in the editor. Rendered each time the menu opens. */
+export function RestoreMenuItems({ onDone }: { onDone(): void }) {
+  const source = useStore((s) => s.source);
+  const works = readList(getLocalStorage()).filter((w) => w.source !== source);
+  if (!works.length) return null;
   return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={(e) => {
-        const opener = e.currentTarget
-          .closest('.menu')
-          ?.querySelector<HTMLElement>(':scope > button');
-        onDone(); // the item goes with the menu
-        if (!restoreFromMenu()) opener?.focus();
-      }}
-    >
-      Restore changed link code
-    </button>
+    <div className="restore-menu" role="group" aria-labelledby="restore-menu-title">
+      <p id="restore-menu-title">Restore changed link code</p>
+      {works.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          role="menuitem"
+          onClick={(e) => {
+            const opener = e.currentTarget
+              .closest('.menu')
+              ?.querySelector<HTMLElement>(':scope > button');
+            onDone(); // the item goes with the menu
+            if (!restore(w.id)) opener?.focus();
+          }}
+        >
+          <code>{workLabel(w.source)}</code>
+        </button>
+      ))}
+      <p className="muted">The last {MAX_WORKS} are kept.</p>
+    </div>
   );
 }

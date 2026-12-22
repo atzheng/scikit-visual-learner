@@ -4,7 +4,7 @@
  */
 
 import { create } from 'zustand';
-import { flushAutosave, startNewWork, useLinkWork } from '../storage/linkWork';
+import { replaceDocument, useLinkWork } from '../storage/linkWork';
 import { useStore } from '../store';
 import { addUploads, pushNotes } from './filesStore';
 import { checkCodeFile, isCodeFile, readCodeFile, type CodeResult } from './notebook';
@@ -49,12 +49,11 @@ async function openCode(file: File): Promise<void> {
   const before = useStore.getState();
   useOpened.setState({ name: null });
   const fromLink = before.origin === 'link' || before.origin === 'edited';
-  if (fromLink) {
-    flushAutosave(); // the changes being replaced stay saved as the previous work
-    startNewWork(useLinkWork.getState().files);
-  }
   // The editor turns this into one transaction, so undo brings the old code back.
-  before.setSource(r.code);
+  const load = () => before.setSource(r.code);
+  // Over link code the file is a new document, saved apart from the changes it replaces.
+  if (fromLink) replaceDocument(load, useLinkWork.getState().files);
+  else load();
   useOpened.setState({ name: file.name, overLink: fromLink ? file.name : null });
   document.querySelector<HTMLElement>('#pane-editor .cm-content')?.focus();
 }

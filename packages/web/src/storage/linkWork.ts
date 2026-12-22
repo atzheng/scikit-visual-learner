@@ -1,56 +1,126 @@
 /**
- * Bringing back the reader's changes to link code (CONTRACTS.md 10.14). They are saved apart from
- * the reader's own code, in two slots (./linkSlots), and are only restored when the reader asks. A
- * restore keeps origin 'edited', so the restored code never overwrites the reader's own autosave.
+ * The editor's document and bringing back changes to link code (CONTRACTS.md 10.14). The changes are
+ * saved apart from the reader's own code, in the list of ./linkList, and are only restored when the
+ * reader asks. A restore keeps origin 'edited', so it never overwrites the reader's own autosave.
  */
 
 import { create } from 'zustand';
-import { pushNotes } from '../files/filesStore';
-import { dismissOpened } from '../files/openFiles';
 import { STARTER_EXAMPLE } from '../course';
+import { pushNotes } from '../files/filesStore';
 import { useShare } from '../share/shareState';
 import { useStore } from '../store';
-import { getLocalStorage, writeAutosave, type Origin } from './autosave';
-import {
-  NO_SLOTS,
-  promote,
-  readSlots,
-  saveWork,
-  writeSlots,
-  type LinkWork,
-  type Slots,
-} from './linkSlots';
+import { autosaveAction, getLocalStorage, writeAutosave, type Origin } from './autosave';
+import { digest, readList, saveWork, writeList, type Doc, type Work } from './linkList';
 
-/** Digests of the notices the reader dismissed. */
+/** Digests of the works whose notice the reader dismissed. */
 export const DISMISSED_KEY = 'machines.linkwork.dismissed.v1';
 
+let count = 0;
+/** Unique across tabs and reloads. */
+const newId = (): string =>
+  `${Date.now().toString(36)}-${++count}-${Math.random().toString(36).slice(2, 8)}`;
+
 interface LinkWorkState {
-  /** The slots as last read. */
-  slots: Slots;
-  /** The text this page last saved or restored; see `saveWork`. */
-  mine: string | null;
+  /** The saved works as last read, newest first. */
+  list: Work[];
+  doc: Doc;
+  /** Names of the data files that belong to the document in the editor. */
+  files: string[];
   dismissed: string[];
   /** Set by a restore, until the reader dismisses the message or the code changes. */
-  restored: LinkWork | null;
-  /** Names of the data files that belong to the link code in the editor. */
-  files: string[];
+  restored: Work | null;
 }
 
 export const useLinkWork = create<LinkWorkState>()(() => ({
-  slots: NO_SLOTS,
-  mine: null,
+  list: [],
+  doc: { id: newId(), last: null },
+  files: [],
   dismissed: [],
   restored: null,
-  files: [],
 }));
 
 /** Saves a pending autosave now; storage/persist.ts provides it. */
 let flush: () => void = () => {};
 export const setFlush = (f: () => void): void => void (flush = f);
-export const flushAutosave = (): void => flush();
 
-export const refreshSlots = (): void =>
-  useLinkWork.setState({ slots: readSlots(getLocalStorage()) });
+export const refreshList = (): void => useLinkWork.setState({ list: readList(getLocalStorage()) });
+
+/** Saves link code under the editor's document. False when the browser refused. */
+export function saveLink(source: string): boolean {
+  const kv = getLocalStorage();
+  const { doc, files } = useLinkWork.getState();
+  const next = saveWork(readList(kv), doc, { source, files }, newId);
+  const ok = writeList(kv, next.list);
+  if (ok) useLinkWork.setState({ doc: next.doc, list: next.list });
+  return ok;
+}
+
+/** Whether the editor holds changed link code, which belongs in the list. */
+function isChangedLinkWork(s: { source: string; origin: Origin }): boolean {
+  const { linkSource } = useShare.getState();
+  return autosaveAction({ ...s, starter: STARTER_EXAMPLE, linkSource }) === 'save-link';
+}
+
+/** A wholesale replacement of the editor's code, kept to follow undo and redo across it. */
+interface Boundary {
+  from: { source: string; files: string[] };
+  to: { source: string; files: string[] };
+  /** For a restore: the origin that undoing it gives back. */
+  origin?: Origin;
+}
+let boundaries: Boundary[] = [];
+let replacing = false;
+
+/**
+ * Replaces the editor's code by `apply` and starts a new document (or takes over `entry`'s). What
+ * is in the editor is saved first.
+ */
+export function replaceDocument(apply: () => void, files: string[], entry?: Work): void {
+  flush(); // the latest keystrokes, before the editor is replaced
+  const before = useStore.getState();
+  const from = { source: before.source, files: useLinkWork.getState().files };
+  useLinkWork.setState({
+    doc: entry ? { id: entry.id, last: entry.source } : { id: newId(), last: null },
+    files,
+    restored: null,
+  });
+  // Other code was loaded: earlier restores no longer give an origin back.
+  if (!entry) for (const b of boundaries) delete b.origin;
+  replacing = true;
+  try {
+    apply();
+  } finally {
+    replacing = false;
+  }
+  const source = useStore.getState().source;
+  if (source !== from.source) {
+    const to = { source, files };
+    const origin = entry ? { origin: before.origin } : {};
+    boundaries = [...boundaries.slice(-49), { from, to, ...origin }];
+  }
+  refreshList();
+}
+
+useStore.subscribe((s, prev) => {
+  if (replacing || s.source === prev.source) return;
+  if (useLinkWork.getState().restored) useLinkWork.setState({ restored: null });
+  // Undo or redo across a replacement: which document this is now is a guess, so it is a new one.
+  let undone = false;
+  let found: Boundary | undefined;
+  for (let i = boundaries.length - 1; i >= 0 && !found; i--) {
+    const b = boundaries[i]!;
+    undone = prev.source === b.to.source && s.source === b.from.source;
+    if (undone || (prev.source === b.from.source && s.source === b.to.source)) found = b;
+  }
+  if (!found) return;
+  if (isChangedLinkWork(prev)) saveLink(prev.source);
+  useLinkWork.setState({
+    doc: { id: newId(), last: null },
+    files: (undone ? found.from : found.to).files,
+  });
+  const origin = found.origin && (undone ? found.origin : 'edited');
+  if (origin && origin !== s.origin) useStore.setState({ origin });
+});
 
 function readDismissed(): string[] {
   try {
@@ -60,65 +130,33 @@ function readDismissed(): string[] {
   }
 }
 
-/** At page start. */
+/** At page start: reads the list, and turns what an earlier build saved into entries. */
 export function loadLinkWork(): void {
-  useLinkWork.setState({ mine: null, dismissed: readDismissed(), files: [] });
-  refreshSlots();
+  const kv = getLocalStorage();
+  const list = readList(kv);
+  if (list.length) writeList(kv, list);
+  boundaries = [];
+  useLinkWork.setState({
+    list,
+    doc: { id: newId(), last: null },
+    files: [],
+    dismissed: readDismissed(),
+    restored: null,
+  });
 }
 
-/** Other code is about to be loaded: what is saved now is older work, not to be overwritten. */
-export function startNewWork(files: string[]): void {
-  useLinkWork.setState({ mine: null, files });
-  refreshSlots();
+/** The saved work to offer: the newest of another document than the one in the editor. */
+export function offerOf(list: readonly Work[], doc: Doc, source: string): Work | null {
+  return list.find((w) => w.id !== doc.id && w.source !== source) ?? null;
 }
-
-export function noteSaved(code: string): void {
-  useLinkWork.setState({ mine: code });
-  refreshSlots();
-}
-
-/** The saved work to offer: the newest that is neither in the editor nor being edited here. */
-export function offerOf(slots: Slots, source: string, mine: string | null): LinkWork | null {
-  const other = [slots.cur, slots.prev].find((w) => w && w.code !== source && w.code !== mine);
-  return other ?? null;
-}
-
-/** True when changing the link code just loaded would throw away the older saved work. */
-export function atRisk({ cur, prev }: Slots, source: string, origin: Origin): boolean {
-  if (origin !== 'link' || !cur || !prev || cur.code === prev.code) return false;
-  return cur.code !== source && prev.code !== source;
-}
-
-/** FNV-1a, enough to tell one saved program from another. */
-function digest(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  return `${s.length}:${(h >>> 0).toString(16)}`;
-}
-
-/** A warning that work is about to be lost is told apart, so an earlier dismissal does not hide it. */
-export const noticeKey = (work: LinkWork, risk: boolean): string =>
-  digest(work.code) + (risk ? '!' : '');
 
 /** Hides the notice; nothing is deleted. */
 export function dismissLinkWork(): void {
-  const { slots, mine, dismissed } = useLinkWork.getState();
-  const { source, origin } = useStore.getState();
-  const work = offerOf(slots, source, mine);
-  const next = work
-    ? [...dismissed, noticeKey(work, atRisk(slots, source, origin))].slice(-6)
-    : dismissed;
+  const { list, doc, restored, dismissed } = useLinkWork.getState();
+  const work = restored ? null : offerOf(list, doc, useStore.getState().source);
+  const next = work ? [...dismissed, digest(work.source)].slice(-10) : dismissed;
   writeAutosave(getLocalStorage(), next.join(','), DISMISSED_KEY);
   useLinkWork.setState({ dismissed: next, restored: null });
-}
-
-/** The code before the last restore, so that undo gives it back its origin too. */
-let undo: { source: string; origin: Origin; files: string[]; code: LinkWork } | null = null;
-
-/** Other code was loaded: the last restore no longer matters. */
-export function forgetRestore(): void {
-  undo = null;
-  useLinkWork.setState({ restored: null });
 }
 
 const refuse = (kind: 'error' | 'warn', text: string): false => {
@@ -126,75 +164,37 @@ const refuse = (kind: 'error' | 'warn', text: string): false => {
   return false;
 };
 
-/** Puts the chosen saved work in the editor. False when nothing was done. */
-function restore(choose: (slots: Slots, source: string) => LinkWork | null): boolean {
+/** Puts a saved work in the editor. False when nothing was done. */
+export function restoreWork(id: string): boolean {
   if (useStore.getState().running) {
     return refuse('error', 'Stop the run before restoring your code.');
   }
-  flush(); // the reader's own latest keystrokes, before the editor is replaced
-  const before = useStore.getState();
-  const { mine, files } = useLinkWork.getState();
-  const kv = getLocalStorage();
-  const stored = readSlots(kv); // read now: another tab may have saved since
-  const work = choose(stored, before.source);
-  if (!work) return refuse('warn', 'Your changed link code is already in the editor.');
-  // Changed link code in the editor is saved before it is replaced.
-  const changed =
-    before.origin === 'edited' &&
-    before.source.trim() !== '' &&
-    before.source !== STARTER_EXAMPLE &&
-    before.source !== useShare.getState().linkSource;
-  const kept = changed ? saveWork(stored, mine, { code: before.source, files }) : stored;
-  const next = promote(kept, work);
-  const moved = next.cur !== stored.cur || next.prev !== stored.prev;
-  if (moved && !writeSlots(kv, stored, next)) {
+  // Read before saving the editor's code, which can push the oldest work out.
+  const work = readList(getLocalStorage()).find((w) => w.id === id);
+  if (!work) return refuse('warn', 'Those changes are no longer saved.');
+  flush();
+  const now = useStore.getState();
+  if (work.source === now.source) return refuse('warn', 'That code is already in the editor.');
+  const unsaved =
+    isChangedLinkWork(now) && !readList(getLocalStorage()).some((w) => w.source === now.source);
+  if (unsaved && !saveLink(now.source)) {
     return refuse(
       'error',
       'The browser could not save your current code, so nothing was restored.',
     );
   }
-  forgetRestore();
-  dismissOpened();
-  useLinkWork.setState({ slots: next, mine: work.code, files: work.files });
   // The editor turns this into one transaction, so undo brings the old code back.
-  useStore.setState({ source: work.code, origin: 'edited' });
-  undo = { source: before.source, origin: before.origin, files, code: work };
+  replaceDocument(
+    () => useStore.setState({ source: work.source, origin: 'edited' }),
+    work.files,
+    work,
+  );
   useLinkWork.setState({ restored: work });
   document.querySelector<HTMLElement>('#pane-editor .cm-content')?.focus();
   return true;
 }
 
-/** The notice's button. */
-export const restoreOffer = (): boolean =>
-  restore((slots, source) => offerOf(slots, source, useLinkWork.getState().mine));
-
-/** The menu item: the newest saved work that is not in the editor. */
-export const restoreFromMenu = (): boolean =>
-  restore((slots, source) => [slots.cur, slots.prev].find((w) => w && w.code !== source) ?? null);
-
-/** True when the menu has something to restore. */
-export function canRestore(): boolean {
-  const { cur, prev } = readSlots(getLocalStorage());
-  return cur !== null || prev !== null;
-}
-
-useStore.subscribe((s, prev) => {
-  if (s.source === prev.source) return;
-  if (useLinkWork.getState().restored && s.source !== undo?.code.code) {
-    useLinkWork.setState({ restored: null });
-  }
-  if (!undo) return;
-  // Undo and redo of the restore move the origin, and which work goes on, with the code.
-  if (s.source === undo.source && s.origin === 'edited') {
-    useLinkWork.setState({ mine: s.source, files: undo.files });
-    useStore.setState({ origin: undo.origin });
-  } else if (s.source === undo.code.code) {
-    useLinkWork.setState({ mine: s.source, files: undo.code.files });
-    if (s.origin !== 'edited') useStore.setState({ origin: 'edited' });
-  }
-});
-
 /** Data files of this work that are not loaded now (they are not kept across a reload). */
-export function missingFiles(work: LinkWork, loaded: readonly { name: string }[]): string[] {
+export function missingFiles(work: Work, loaded: readonly { name: string }[]): string[] {
   return work.files.filter((n) => !loaded.some((f) => f.name === n));
 }

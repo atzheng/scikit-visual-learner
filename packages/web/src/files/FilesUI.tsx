@@ -47,7 +47,7 @@ export function OpenedNotice() {
   const text = [
     name && `Opened ${name}. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.`,
     overLink &&
-      `This page came from a link, so ${overLink} is kept apart from your own code. After a reload, get it back with Menu, then “Restore changed link code”.`,
+      `This page came from a link, so ${overLink} is kept apart from your own code. After a reload, choose it in the Menu under “Restore changed link code”.`,
   ]
     .filter(Boolean)
     .join(' ');

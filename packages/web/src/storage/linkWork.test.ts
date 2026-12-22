@@ -1,34 +1,33 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { STARTER_EXAMPLE } from '../course';
 import { useFiles } from '../files/filesStore';
-import { useShare } from '../share/shareState';
+import { openFiles } from '../files/openFiles';
+import { encodeShare } from '../share/link';
+import { backToMyCode, loadFromHash, useShare } from '../share/shareState';
 import { useStore } from '../store';
-import { AUTOSAVE_KEY, autosaveAction, createAutosaver, type Autosaver, type KV } from './autosave';
+import { AUTOSAVE_KEY, autosaveAction, type KV } from './autosave';
 import {
-  LINK_PREV_KEY,
-  LINK_WORK_FILES_KEY,
-  LINK_WORK_KEY,
-  NO_SLOTS,
-  promote,
-  readSlots,
+  LINK_LIST_KEY,
+  MAX_WORKS,
+  OLD_FILES_KEY,
+  OLD_KEY,
+  OLD_PREV_KEY,
+  readList,
   saveWork,
-  writeSlots,
-  type Slots,
-} from './linkSlots';
+  workLabel,
+  writeList,
+  type Doc,
+  type Work,
+} from './linkList';
 import {
-  atRisk,
-  canRestore,
   dismissLinkWork,
-  forgetRestore,
   loadLinkWork,
   missingFiles,
-  noteSaved,
   offerOf,
-  restoreFromMenu,
-  restoreOffer,
-  setFlush,
-  startNewWork,
+  restoreWork,
   useLinkWork,
 } from './linkWork';
+import { initPersistence } from './persist';
 
 let data = new Map<string, string>();
 const kv: KV = {
@@ -36,290 +35,425 @@ const kv: KV = {
   setItem: (k, v) => void data.set(k, v),
   removeItem: (k) => void data.delete(k),
 };
+const texts = () => readList(kv).map((w) => w.source);
 
-const work = (code: string) => ({ code, files: [] });
-const codes = (s: Slots) => [s.cur?.code ?? null, s.prev?.code ?? null];
-const STARTER = 'starter text';
+let ids = 0;
+const id = () => `id${++ids}`;
+/** A tab's saves, on the pure list. */
+function save(list: Work[], doc: Doc, source: string) {
+  return saveWork(list, doc, { source, files: [] }, id);
+}
 
-describe('slot storage', () => {
-  beforeEach(() => void (data = new Map()));
+describe('the list', () => {
+  const fresh = (): Doc => ({ id: id(), last: null });
 
-  it('reads what an earlier version saved, with no previous slot', () => {
-    data.set(LINK_WORK_KEY, 'x = 1');
-    data.set(LINK_WORK_FILES_KEY, '["a.csv", 3]');
-    expect(readSlots(kv)).toEqual({ cur: { code: 'x = 1', files: ['a.csv'] }, prev: null });
+  it('a document updates only its own entry, and a sixth drops the oldest', () => {
+    let list: Work[] = [];
+    let a = fresh();
+    ({ list, doc: a } = save(list, a, 'a1'));
+    ({ list } = save(list, fresh(), 'b'));
+    ({ list, doc: a } = save(list, a, 'a2'));
+    expect(list.map((w) => w.source)).toEqual(['a2', 'b']);
+    for (const t of ['c', 'd', 'e', 'f']) ({ list } = save(list, fresh(), t));
+    expect(list.map((w) => w.source)).toEqual(['f', 'e', 'd', 'c', 'a2']);
+    expect(list).toHaveLength(MAX_WORKS);
+  });
+
+  it('merges identical texts and then never overwrites the merged entry', () => {
+    let list = save([], fresh(), 'same').list;
+    let doc = fresh();
+    ({ list, doc } = save(list, doc, 'other'));
+    ({ list, doc } = save(list, doc, 'same'));
+    expect(list.map((w) => w.source)).toEqual(['same']);
+    ({ list } = save(list, doc, 'typed on'));
+    expect(list.map((w) => w.source)).toEqual(['typed on', 'same']);
+  });
+
+  it('leaves an entry another tab has changed', () => {
+    let { list, doc } = save([], fresh(), 'mine');
+    ({ list } = save(list, { id: doc.id, last: 'mine' }, 'theirs'));
+    ({ list, doc } = save(list, doc, 'mine more'));
+    expect(list.map((w) => w.source)).toEqual(['mine more', 'theirs']);
+  });
+
+  it('turns the old slots into entries, and keeps them when the list cannot be written', () => {
+    data = new Map([
+      [OLD_KEY, 'current'],
+      [OLD_FILES_KEY, '["a.csv", 3]'],
+      [OLD_PREV_KEY, '{"code": "previous"}'],
+    ]);
+    const full: KV = {
+      ...kv,
+      setItem: () => {
+        throw new Error('quota');
+      },
+    };
+    expect(writeList(full, readList(full))).toBe(false);
+    expect(data.get(OLD_KEY)).toBe('current');
+    const list = readList(kv);
+    expect(list.map((w) => [w.source, w.files])).toEqual([
+      ['current', ['a.csv']],
+      ['previous', []],
+    ]);
+    expect(readList(kv)).toEqual(list); // the same ids every time
+    expect(writeList(kv, list)).toBe(true);
+    expect([...data.keys()]).toEqual([LINK_LIST_KEY]);
+    expect(readList(kv)).toEqual(list);
   });
 
   it('survives blank, corrupt and blocked storage', () => {
-    data.set(LINK_WORK_KEY, ' \n');
-    data.set(LINK_PREV_KEY, '{oops');
-    expect(readSlots(kv)).toEqual(NO_SLOTS);
-    data.set(LINK_WORK_KEY, 'x');
-    data.set(LINK_WORK_FILES_KEY, '{oops');
-    data.set(LINK_PREV_KEY, '{"code": 4}');
-    expect(readSlots(kv)).toEqual({ cur: work('x'), prev: null });
-    expect(readSlots(null)).toEqual(NO_SLOTS);
+    data = new Map([
+      [LINK_LIST_KEY, '{oops'],
+      [OLD_KEY, ' \n'],
+      [OLD_PREV_KEY, '{"code": 4}'],
+    ]);
+    expect(readList(kv)).toEqual([]);
+    data.set(LINK_LIST_KEY, '[null, {"id": "x"}, {"id": "y", "source": "ok"}]');
+    expect(readList(kv).map((w) => w.source)).toEqual(['ok']);
+    expect(readList(null)).toEqual([]);
+    const blocked: KV = {
+      ...kv,
+      getItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    expect(readList(blocked)).toEqual([]);
   });
 
-  it('never overwrites the current slot when the older one cannot be saved', () => {
-    for (const failing of [LINK_PREV_KEY, LINK_WORK_KEY]) {
-      data = new Map([
-        [LINK_WORK_KEY, 'b'],
-        [LINK_PREV_KEY, JSON.stringify(work('a'))],
-      ]);
-      const full: KV = {
-        ...kv,
-        setItem: (k, v) => {
-          if (k === failing) throw new Error('quota');
-          kv.setItem(k, v);
-        },
-      };
-      const before = readSlots(full);
-      expect(writeSlots(full, before, saveWork(before, null, work('c')))).toBe(false);
-      expect(codes(readSlots(kv))).toEqual(['b', 'a']);
-    }
+  it('labels a work by its first line of code and its length', () => {
+    expect(workLabel('# title\n\nimport pandas as pd\nx = 1\n')).toBe(
+      'import pandas as pd (4 lines)',
+    );
+    expect(workLabel('y'.repeat(60))).toBe(`${'y'.repeat(39)}… (1 line)`);
+    expect(workLabel('# only a comment')).toBe('# only a comment (1 line)');
   });
 });
 
-describe('slot rules', () => {
-  it('a work going on overwrites itself; other work moves back; restore swaps', () => {
-    let s = saveWork(NO_SLOTS, null, work('a1'));
-    s = saveWork(s, 'a1', work('a2'));
-    expect(codes(s)).toEqual(['a2', null]);
-    s = saveWork(s, null, work('b'));
-    expect(codes(s)).toEqual(['b', 'a2']);
-    expect(codes(saveWork(s, null, work('b')))).toEqual(['b', 'a2']); // equal: no push
-    s = promote(s, work('a2'));
-    expect(codes(s)).toEqual(['a2', 'b']);
-    expect(promote(s, work('a2'))).toBe(s);
-    expect(codes(saveWork(s, 'a2', work('a3')))).toEqual(['a3', 'b']); // edited after a restore
-  });
+// ---- the page's own modules, with a stand-in for the browser and the editor's history -------------
 
-  it('warns only when a third work would push the oldest out', () => {
-    const two = { cur: work('b'), prev: work('a') };
-    expect(atRisk(two, 'c', 'link')).toBe(true);
-    expect(atRisk(two, 'b', 'link')).toBe(false);
-    expect(atRisk({ cur: work('a'), prev: null }, 'c', 'link')).toBe(false);
-    expect(atRisk(two, 'c', 'autosave')).toBe(false);
-  });
-});
+const editor = () => useStore.getState().source;
+const origin = () => useStore.getState().origin;
+let pagehide = () => {};
 
-/** One tab, driving the real store, autosaver and restore. */
-function setup() {
-  data = new Map([[AUTOSAVE_KEY, 'mine']]);
+beforeAll(() => {
   vi.stubGlobal('localStorage', kv);
-  vi.stubGlobal('document', { querySelector: () => null });
-  forgetRestore();
-  useShare.setState({ linkSource: null });
-  useFiles.setState({ files: [], notes: [] });
-  useStore.setState({ source: 'mine', origin: 'autosave', running: false });
-}
-
-let saver: Autosaver;
-const startSaver = (): void => {
-  saver = createAutosaver({
-    kv,
-    starter: STARTER,
-    state: () => ({
-      ...useStore.getState(),
-      linkSource: useShare.getState().linkSource,
-      mine: useLinkWork.getState().mine,
-      files: useLinkWork.getState().files,
-    }),
-    onSaveLink: noteSaved,
-    setTimer: (f) => f,
-    clearTimer: () => {},
+  vi.stubGlobal('location', { hash: '', pathname: '/', search: '', href: 'http://x/' });
+  vi.stubGlobal('history', { replaceState: () => {} });
+  vi.stubGlobal('window', {
+    addEventListener: (type: string, f: () => void) => {
+      if (type === 'pagehide') pagehide = f;
+    },
   });
-  setFlush(() => saver.flush());
-};
-const save = (): void => {
-  saver.schedule();
-  saver.flush();
-};
+  vi.stubGlobal('document', {
+    querySelector: () => null,
+    getElementById: () => null,
+    addEventListener: () => {},
+  });
+  initPersistence();
+});
+afterAll(() => vi.unstubAllGlobals());
 
+/** A reload: what was pending is saved, and the reader's own code comes back. */
+function reload(): void {
+  pagehide();
+  loadLinkWork(); // a new page knows no history
+  useShare.setState({ linkSource: null });
+  const own = data.get(AUTOSAVE_KEY);
+  useStore.setState({
+    source: own ?? STARTER_EXAMPLE,
+    origin: own === undefined ? 'starter' : 'autosave',
+  });
+  pagehide();
+}
+function freshProfile(): void {
+  pagehide();
+  data = new Map([[AUTOSAVE_KEY, 'mine']]);
+  useFiles.setState({ files: [], notes: [] });
+  useStore.setState({ running: false });
+  reload();
+}
 const edit = (source: string): void => {
   useStore.getState().setSource(source);
-  if (useStore.getState().origin === 'link') useStore.setState({ origin: 'edited' });
-  save();
+  pagehide();
 };
-/** What loadFromHash does to the state. */
-const openLink = (code: string): void => {
-  saver.flush();
-  forgetRestore();
-  startNewWork([]);
-  useShare.setState({ linkSource: code });
-  useStore.setState({ source: code, origin: 'link' });
-  save();
+async function openLink(code: string): Promise<void> {
+  const r = await encodeShare({ code, files: {} });
+  if (!r.ok) throw new Error(r.error);
+  await loadFromHash(`#c=${r.fragment}`);
+  pagehide();
+}
+const run = (): void => {
+  useStore.setState({ running: true });
+  useStore.setState({ running: false });
+  pagehide();
 };
-const reload = (): void => {
-  forgetRestore();
-  useShare.setState({ linkSource: null });
-  useStore.setState({ source: data.get(AUTOSAVE_KEY) ?? STARTER, origin: 'autosave' });
-  loadLinkWork();
-  startSaver();
+const openPy = async (text: string): Promise<void> => {
+  await openFiles([new File([text], 'f.py')]);
+  pagehide();
 };
-const editor = () => useStore.getState().source;
-const now = () => ({ source: editor(), origin: useStore.getState().origin });
-const slots = () => codes(readSlots(kv));
+const restore = (source: string): boolean => {
+  const done = restoreWork(readList(kv).find((w) => w.source === source)!.id);
+  pagehide();
+  return done;
+};
 
-describe('a tab', () => {
-  beforeEach(() => {
-    setup();
-    loadLinkWork();
-    startSaver();
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('A, then B edited, then restore A: B survives a reload', () => {
-    openLink('A');
+describe('the page', () => {
+  it('restore, type, undo keeps the other work', async () => {
+    freshProfile();
+    await openLink('A');
     edit('a work');
-    openLink('B');
+    await openLink('B');
     edit('b work');
-    restoreOffer();
-    expect(editor()).toBe('a work');
-    expect(slots()).toEqual(['a work', 'b work']);
     reload();
-    expect(editor()).toBe('mine');
-    restoreFromMenu();
-    expect(editor()).toBe('a work');
-    restoreFromMenu();
-    expect(editor()).toBe('b work');
-    expect(data.get(AUTOSAVE_KEY)).toBe('mine');
-  });
-
-  it('a third link pushes out the oldest, and only that one', () => {
-    openLink('A');
-    edit('a work');
-    openLink('B');
-    edit('b work');
-    openLink('C');
-    expect(slots()).toEqual(['b work', 'a work']); // only opened: nothing moves
-    expect(atRisk(useLinkWork.getState().slots, editor(), 'link')).toBe(true);
-    edit('c work');
-    expect(slots()).toEqual(['c work', 'b work']);
-  });
-
-  it('two tabs: a save does not overwrite what another tab saved', () => {
-    openLink('A');
-    edit('tab 1');
-    data.set(LINK_WORK_KEY, 'tab 2'); // the other tab
-    edit('tab 1 more');
-    expect(slots()).toEqual(['tab 1 more', 'tab 2']);
-  });
-
-  it('two tabs: a restore takes what is saved now, not what was offered', () => {
-    data.set(LINK_WORK_KEY, 'a1');
-    reload();
-    data.set(LINK_WORK_KEY, 'a2'); // the other tab typed on
-    restoreOffer();
-    expect(editor()).toBe('a2');
-  });
-
-  it('keeps origin edited, and undo and redo move the origin and the slots with the code', () => {
-    openLink('A');
-    edit('a work');
-    openLink('B');
-    edit('b work');
-    restoreOffer();
+    expect(restore('b work')).toBe(true);
+    edit('b work oops');
     edit('b work'); // undo
-    expect(slots()).toEqual(['b work', 'a work']);
-    edit('a work'); // redo
-    expect(now()).toEqual({ source: 'a work', origin: 'edited' });
-    expect(slots()).toEqual(['a work', 'b work']);
     reload();
-    restoreFromMenu();
-    edit('mine'); // undo
-    expect(now()).toEqual({ source: 'mine', origin: 'autosave' });
+    expect(texts()).toContain('a work');
+    expect(texts()).toContain('b work');
+  });
+
+  it('keeps works through Run, a third link, a .py and a link equal to a saved work', async () => {
+    freshProfile();
+    await openLink('A');
+    edit('a work');
+    await openLink('B');
+    edit('b work');
+    await openLink('C');
+    run();
+    edit('c work');
+    await openPy('py = 1\n');
+    await openLink('a work'); // the reader's own shared changes
+    edit('a work, changed');
+    expect(texts()).toEqual(['a work, changed', 'py = 1\n', 'c work', 'b work', 'a work']);
     expect(data.get(AUTOSAVE_KEY)).toBe('mine');
   });
 
-  it('is refused during a run, and says so when there is nothing else to restore', () => {
-    data.set(LINK_WORK_KEY, 'link work');
-    useStore.setState({ running: true });
-    expect(restoreFromMenu()).toBe(false);
-    expect(editor()).toBe('mine');
-    useStore.setState({ running: false });
-    expect(restoreFromMenu()).toBe(true);
-    expect(restoreFromMenu()).toBe(false);
+  it('undo of a restore gives the own code its origin back; redo returns to the work', async () => {
+    freshProfile();
+    await openLink('A');
+    edit('a work');
+    reload();
+    restore('a work');
+    edit('mine'); // undo
+    expect([editor(), origin()]).toEqual(['mine', 'autosave']);
+    edit('a work'); // redo
+    expect([editor(), origin()]).toEqual(['a work', 'edited']);
+    edit('a work 2');
+    expect(texts()).toEqual(['a work 2', 'a work']);
+    expect(data.get(AUTOSAVE_KEY)).toBe('mine');
   });
 
-  it('dismissing hides this work only and deletes nothing', () => {
-    data.set(LINK_WORK_KEY, 'link work');
+  it('refuses a restore during a run, or of what is in the editor', async () => {
+    freshProfile();
+    await openLink('A');
+    edit('a work');
     reload();
+    useStore.setState({ running: true });
+    expect(restore('a work')).toBe(false);
+    useStore.setState({ running: false });
+    expect(restore('a work')).toBe(true);
+    expect(restore('a work')).toBe(false);
+  });
+
+  it('offers the newest other work until dismissed, and deletes nothing', async () => {
+    freshProfile();
+    await openLink('A');
+    edit('a work');
+    reload();
+    const offer = () => {
+      const { list, doc } = useLinkWork.getState();
+      return offerOf(list, doc, editor())?.source;
+    };
+    expect(offer()).toBe('a work');
     dismissLinkWork();
     reload();
-    const { slots: s, dismissed } = useLinkWork.getState();
-    expect(offerOf(s, editor(), null)?.code).toBe('link work');
-    expect(dismissed).toHaveLength(1);
-    expect(slots()).toEqual(['link work', null]);
-    expect(canRestore()).toBe(true);
+    expect(useLinkWork.getState().dismissed).toHaveLength(1);
+    expect(texts()).toEqual(['a work']);
   });
 
   it('lists the link data that is not loaded', () => {
-    const w = { code: 'x', files: ['a.csv', 'b.csv'] };
+    const w = { id: 'i', source: 'x', files: ['a.csv', 'b.csv'], n: 1 };
     expect(missingFiles(w, [{ name: 'b.csv' }])).toEqual(['a.csv']);
   });
 
-  it('only changed link code is saved', () => {
-    const s = { origin: 'edited' as const, starter: 'S', linkSource: 'L' };
-    expect(autosaveAction({ ...s, source: 'new' })).toBe('save-link');
-    for (const source of ['L', 'S', '  ']) {
-      expect(autosaveAction({ ...s, source })).toBe('skip');
-    }
-  });
-
   /**
-   * Random sequences of actions. Every changed link work is in the editor or in a slot until two
-   * newer ones have taken its place, and the reader's own autosave never changes.
+   * Random actions, seeded. `model` says which works there are, newest first, by the rules of
+   * CONTRACTS.md 10.14: after every action each of the last MAX_WORKS is in the list or an editor,
+   * and the own autosave only changes through the reader's own code.
+   *
+   * Left out, because undo there keeps the new origin (svl-gjp): undo and redo across a link being
+   * loaded or "Back to my code".
    */
-  it('keeps the two newest works through any sequence of actions', () => {
-    for (let seed = 1; seed <= 300; seed++) {
-      setup();
-      loadLinkWork();
-      startSaver();
+  it('never loses one of the last works, and never touches the own autosave', async () => {
+    type Kind = 'own' | 'edit' | 'file' | 'restore' | 'link' | 'back';
+    const done: Record<string, number> = {};
+    for (let seed = 1; seed <= 250; seed++) {
+      freshProfile();
       let r = seed;
       const rand = (n: number) => {
         r = (r * 48271) % 2147483647;
         return r % n;
       };
-      /** Works by identity, newest use first; the text of each is its latest. */
-      let works: { id: number; text: string }[] = [];
-      let held: number | null = null; // the work in the editor
+      let undo: { from: string; to: string; kind: Kind }[] = [];
+      let redo: typeof undo = [];
+      const boundaries = new Set<string>();
+      let own = 'mine';
+      let docs = 0;
       let next = 0;
-      const touch = (id: number, text: string) => {
-        works = [{ id, text }, ...works.filter((w) => w.id !== id)];
+      const tab = { doc: ++docs, last: null as string | null };
+      const tab2 = { doc: ++docs, last: null as string | null, text: '' };
+      let model: { doc: number; text: string }[] = [];
+      const newDoc = (t: typeof tab) => {
+        t.doc = ++docs;
+        t.last = null;
       };
+      const record = (t: typeof tab, text: string) => {
+        const mineNow = model.find((w) => w.doc === t.doc);
+        if (mineNow && mineNow.text !== t.last) newDoc(t);
+        const same = model.find((w) => w.doc !== t.doc && w.text === text);
+        model = [
+          { doc: same?.doc ?? t.doc, text },
+          ...model.filter((w) => w.doc !== t.doc && w !== same),
+        ].slice(0, MAX_WORKS);
+        if (same) newDoc(t);
+        else t.last = text;
+      };
+      const changed = (source: string, o: ReturnType<typeof origin>) =>
+        autosaveAction({
+          origin: o,
+          source,
+          starter: STARTER_EXAMPLE,
+          linkSource: useShare.getState().linkSource,
+        }) === 'save-link';
       const log: string[] = [];
-      for (let i = 0; i < 25; i++) {
-        const action = rand(5);
-        log.push(['link', 'edit', 'reload', 'restore', 'menu'][action]!);
-        if (action === 0) {
-          openLink(`link ${++next}`);
-          held = null;
-        } else if (action === 1) {
-          if (useStore.getState().origin === 'autosave') continue; // own code is not a work
-          held ??= ++next;
-          const text = `work ${held} v${i}`;
-          edit(text);
-          touch(held, text);
-        } else if (action === 2) {
+
+      for (let i = 0; i < 30; i++) {
+        const action = [
+          'link',
+          'type',
+          'type',
+          'paste',
+          'run',
+          'undo',
+          'undo',
+          'redo',
+          'restore',
+          'restore',
+          'file',
+          'back',
+          'reload',
+          'tab2 type',
+          'tab2 restore',
+        ][rand(15)]!;
+        log.push(action);
+        const before = editor();
+        const beforeOrigin = origin();
+        const mineCode = beforeOrigin === 'autosave' || beforeOrigin === 'starter';
+        let kind: Kind | null = null;
+        let restored: { doc: number; text: string } | undefined;
+        if (action === 'link') {
+          await openLink(`link ${++next}`);
+          newDoc(tab);
+          kind = 'link';
+        } else if (action === 'type' || action === 'paste') {
+          const saved = texts();
+          if (action === 'paste' && (mineCode || !saved.length)) continue;
+          edit(action === 'type' ? `text ${++next}` : saved[rand(saved.length)]!);
+          kind = mineCode ? 'own' : 'edit';
+        } else if (action === 'run') {
+          run();
+        } else if (action === 'undo' || action === 'redo') {
+          const [from, to] = action === 'undo' ? [undo, redo] : [redo, undo];
+          const step = from.at(-1);
+          if (!step || step.kind === 'link' || step.kind === 'back') continue;
+          from.pop();
+          to.push(step);
+          edit(action === 'undo' ? step.from : step.to);
+        } else if (action === 'restore') {
+          const saved = readList(kv);
+          if (!saved.length) continue;
+          const pick = saved[rand(saved.length)]!;
+          restored = model.find((w) => w.text === pick.source);
+          if (!restore(pick.source)) continue;
+          kind = 'restore';
+        } else if (action === 'file') {
+          await openPy(`file ${++next}`);
+          kind = mineCode ? 'own' : 'file';
+          if (!mineCode) newDoc(tab);
+        } else if (action === 'back') {
+          backToMyCode();
+          pagehide();
+          newDoc(tab);
+          kind = 'back';
+        } else if (action === 'reload') {
           reload();
-          held = null;
+          newDoc(tab);
+          undo = [];
+          redo = [];
+          boundaries.clear();
         } else {
-          const done = action === 3 ? restoreOffer() : restoreFromMenu();
-          if (!done) continue;
-          const w = works.find((x) => x.text === editor());
-          expect(w, `seed ${seed}: ${log.join(' ')}`).toBeDefined();
-          held = w!.id;
-          touch(w!.id, w!.text);
+          const list = readList(kv);
+          if (action === 'tab2 restore') {
+            if (!list.length) continue;
+            const pick = list[rand(list.length)]!;
+            tab2.doc = model.find((w) => w.text === pick.source)?.doc ?? ++docs;
+            tab2.last = tab2.text = pick.source;
+            saved2.set(seed, { id: pick.id, last: pick.source });
+          } else tab2.text = `tab2 ${++next}`;
+          const next2 = save(
+            list,
+            saved2.get(seed) ?? { id: `tab2-${seed}`, last: null },
+            tab2.text,
+          );
+          saved2.set(seed, next2.doc);
+          writeList(kv, next2.list);
+          record(tab2, tab2.text);
         }
-        save();
-        const kept = [editor(), ...slots()];
-        for (const w of works.slice(0, 2)) {
-          expect(kept, `seed ${seed}: ${log.join(' ')}`).toContain(w.text);
+        done[action] = (done[action] ?? 0) + 1;
+
+        const after = editor();
+        const step = action === 'undo' || action === 'redo';
+        if (kind && after !== before) {
+          undo.push({ from: before, to: after, kind });
+          redo = [];
         }
-        expect(data.get(AUTOSAVE_KEY)).toBe('mine');
+        const replaced =
+          kind === 'link' || kind === 'back' || kind === 'file' || kind === 'restore';
+        if (replaced && after !== before) boundaries.add(JSON.stringify([before, after]));
+        const crossed =
+          !replaced &&
+          action !== 'reload' &&
+          (boundaries.has(JSON.stringify([before, after])) ||
+            boundaries.has(JSON.stringify([after, before])));
+        if (crossed) {
+          if (changed(before, beforeOrigin)) record(tab, before);
+          newDoc(tab);
+        }
+        if (kind === 'restore') {
+          tab.doc = restored?.doc ?? ++docs;
+          tab.last = after;
+        }
+        // (the page saves when the code or its origin changes)
+        const active =
+          !action.startsWith('tab2') && (after !== before || origin() !== beforeOrigin);
+        if (active && changed(after, origin())) record(tab, after);
+
+        const where = `seed ${seed}: ${log.join(', ')}`;
+        if (kind === 'own' || (step && (origin() === 'autosave' || origin() === 'starter'))) {
+          own = after;
+        }
+        expect(data.get(AUTOSAVE_KEY), where).toBe(own === STARTER_EXAMPLE ? undefined : own);
+        const kept = [editor(), tab2.text, ...texts()];
+        for (const w of model) expect(kept, where).toContain(w.text);
       }
     }
-  });
+    // the sequences did get to all of it
+    for (const a of ['undo', 'redo', 'restore', 'file', 'back', 'tab2 restore']) {
+      expect(done[a], a).toBeGreaterThan(50);
+    }
+  }, 60_000);
 });
+
+/** The second tab's document in each seed. */
+const saved2 = new Map<number, Doc>();
