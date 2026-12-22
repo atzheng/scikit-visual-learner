@@ -21,6 +21,35 @@ const MIN_STAGE_SCALE = 0.6;
 const STAGE_RESERVE = 150;
 const CUE_SLACK = 24;
 const ANIMATION_SETTLE_MS = 400;
+const WIDE = 800;
+/** The stage's part of a wide pane (diagram.css: 5 to 2). */
+const STAGE_SHARE = 5 / 7;
+/** The shelf's padding, border and gutter around its widest card, and the gap to the stage. */
+const SHELF_PAD = 48;
+/** What the stage holds around its drawing: padding and the scroll bar's gutter; the summary and the line note. */
+const STAGE_PAD_W = 26;
+const STAGE_PAD_H = 90;
+
+/**
+ * The room the stage has at zoom 1, for the planner (svl-waq): from the pane, not from the stage as it is now, so
+ * it does not change with the step (the summary wraps) or with the drawing itself. `WIDE` is the container query
+ * of diagram.css: side by side, the stage gets `STAGE_SHARE`.
+ */
+function stagePane(host: HTMLElement): { w: number; h: number } | null {
+  const w = host.clientWidth - 16;
+  const h = host.clientHeight - 16;
+  if (w <= 0 || h <= 0) return null;
+  // the shelf is never narrower than its widest card (fitStage), so the stage gets the rest
+  let shelf = 0;
+  for (const c of host.querySelectorAll<HTMLElement>('.md-shelf-sec .md-card'))
+    shelf = Math.max(shelf, parseFloat(c.style.width) || 0);
+  return w >= WIDE
+    ? {
+        w: Math.min(Math.round(w * STAGE_SHARE), w - shelf - SHELF_PAD) - STAGE_PAD_W,
+        h: h - STAGE_PAD_H,
+      }
+    : { w: w - STAGE_PAD_W, h: h - STAGE_RESERVE - STAGE_PAD_H };
+}
 
 /**
  * The two-pane view: the object shelf and the current-line stage (`mountTwoPane`). The renderer takes a fixed
@@ -75,6 +104,7 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
         onSelectNode: (id) => useStore.getState().selectNode(id),
         onOpenDocs: (t, nodeId) => openDocsRef.current(t, nodeId),
         elk: elkRef.current,
+        pane: () => stagePane(host),
       }).then(
         (ctl) => {
           if (cancelled) {
@@ -232,7 +262,17 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const ro = new ResizeObserver(() => fitStage());
+    // a resized pane is planned again (the layout folds to fit it); the zoom then follows
+    let planned = stagePane(host);
+    const ro = new ResizeObserver(() => {
+      const now = stagePane(host);
+      const ctl = ctlRef.current;
+      const changed =
+        now && planned && (Math.abs(now.w - planned.w) > 8 || Math.abs(now.h - planned.h) > 8);
+      planned = now;
+      if (changed && ctl) ctl.setStep(ctl.step, { fit: () => fitStage({ focus: true }) });
+      else fitStage();
+    });
     ro.observe(host);
     // the summary sentence wraps to more or fewer lines as the step changes, which changes the room left
     if (head) ro.observe(head);

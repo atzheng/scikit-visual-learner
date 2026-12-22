@@ -940,7 +940,12 @@ export function buildSvg(
           'md-name',
           n.name,
         );
-        if (n.source !== null) title.append(s(doc, 'tspan', {}, 'md-module', ` (${n.source})`));
+        if (n.source !== null) {
+          // a card laid out on two lines (svl-waq): the module goes under the name; the text reads the same
+          const two = ln.h > M.nameH + M.emptyPortH;
+          const at = two ? { x: ln.x + ln.w / 2, dy: M.defLineH } : {};
+          title.append(s(doc, 'tspan', at, 'md-module', ` (${n.source})`));
+        }
         g.append(title);
         break;
       }

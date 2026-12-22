@@ -76,8 +76,8 @@ function checkChip(log: EventLog, g: GraphModel, ed: GEdge): void {
 }
 
 describe('fixtures', () => {
-  it('has the 34 programs', () => {
-    expect(names.length).toBe(34);
+  it('has the 35 programs', () => {
+    expect(names.length).toBe(35);
   });
 
   describe.each(names)('%s', (n) => {

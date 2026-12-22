@@ -60,7 +60,7 @@ const visible = (sel: string): Element[] =>
 const slot = (node: string): HTMLElement => host.querySelector(`[data-slot="${node}"]`)!;
 
 describe('planStage (pure)', () => {
-  test('golden_linreg: inputs above the box, owner left, outputs below, wires only to the box', () => {
+  test('golden_linreg: inputs left of the box, outputs right of it or under it, wires only to the box', () => {
     const log = readLog('golden_linreg');
     const model = buildGraph(log, { expanded: new Set() });
     let withBox = 0;
@@ -90,11 +90,12 @@ describe('planStage (pure)', () => {
         withBox++;
         for (const it of plan.items) {
           const p = it.participant;
-          if (p.role === 'input') expect(it.rect.y + it.rect.h).toBeLessThanOrEqual(plan.box.y);
-          if (p.role === 'output' || p.role === 'created')
-            expect(it.rect.y).toBeGreaterThanOrEqual(plan.box.y + plan.box.h);
-          if (p.role === 'owner' || p.role === 'callee')
+          if (p.role === 'input' || p.role === 'owner' || p.role === 'callee')
             expect(it.rect.x + it.rect.w).toBeLessThanOrEqual(plan.box.x);
+          if (p.role === 'output' || p.role === 'created')
+            expect(
+              it.rect.x >= plan.box.x + plan.box.w || it.rect.y >= plan.box.y + plan.box.h,
+            ).toBe(true);
         }
       } else expect(plan.wires).toEqual([]);
     }
@@ -861,13 +862,14 @@ describe('a method is drawn inside its owner (svl-a9e)', () => {
       expect([...host.querySelectorAll('.md-call-label')].map((e) => e.textContent)).toEqual(
         label === 'read_csv' ? ['.read_csv()'] : [],
       );
-      // every wire starts or ends on the card's top or bottom edge
+      // inputs end on the card's left edge; outputs leave its right edge, or its bottom when put under it
       for (const w of plan.wires) {
         const [end, start] = [w.points[w.points.length - 1]!, w.points[0]!];
-        const at = w.to === 'box' ? end : start;
-        expect(at[1] === plan.box!.y || at[1] === plan.box!.y + plan.box!.h).toBe(true);
-        expect(at[0]).toBeGreaterThan(plan.box!.x);
-        expect(at[0]).toBeLessThan(plan.box!.x + plan.box!.w);
+        if (w.to === 'box') expect(end[0]).toBe(plan.box!.x);
+        else
+          expect(
+            start[0] === plan.box!.x + plan.box!.w || start[1] === plan.box!.y + plan.box!.h,
+          ).toBe(true);
       }
       expect(tp!.stageEl.classList.contains('md-nested')).toBe(false);
     }
@@ -1859,50 +1861,123 @@ describe('a compact stage (svl-17v)', () => {
   const overlap = (a: Rect, b: Rect): boolean =>
     a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
 
-  test('long lines are laid out in columns that fit (edge_nosig 18, edge_mpl 11, edge_dict_models 10)', async () => {
-    // before this layout: 2042 x 478 (zoom 0.34), 2362 x 539 and 1570 x 705 in this test's text measure
+  test('long lines fit the pane (the acceptance steps, and the Pipeline example)', async () => {
+    // before the left-to-right layout these were 2042, 2362 and 1570 px tall (svl-17v), then top-to-bottom bands
     const cases: [string, number, number][] = [
-      ['edge_nosig', 18, 0.65],
+      ['edge_nosig', 18, 0.85],
       ['edge_mpl', 11, 0.75],
       ['edge_dict_models', 10, 0.75],
+      ['edge_pipeline', 14, 0.85],
     ];
     for (const [name, step, minZoom] of cases) {
       await open(name);
       tp!.setStep(step);
       const plan = tp!.plan!;
       expect(plan.calls!.length).toBeGreaterThan(1);
-      expect(plan.height).toBeLessThanOrEqual(900);
       expect(zoomOf(plan.width, plan.height)).toBeGreaterThanOrEqual(minZoom);
       tp!.destroy();
       host.remove();
     }
   });
 
-  test('calls read in order: the next call is below the last one or in the next column', async () => {
-    let lines = 0;
-    let columns = 0;
+  test('every fixture step reads left to right: no wire ends left of where it starts, no box overlaps another, the plan is deterministic and as big as what is painted', async () => {
+    let wires = 0;
+    let slowest = 0;
     for (const name of names) {
       const { model } = await open(name);
       for (let s = 1; s <= model.steps.length; s++) {
+        const t0 = performance.now();
         tp!.setStep(s);
+        slowest = Math.max(slowest, performance.now() - t0);
         const plan = tp!.plan;
-        if (!plan?.calls) continue;
-        lines++;
-        // the column of a call: its box's left edge (every call of one column stands in the same band of x)
-        const calls = plan.calls;
-        for (let k = 1; k < calls.length; k++) {
-          const a = calls[k - 1]!.rect;
-          const b = calls[k]!.rect;
-          const next = b.y >= a.y || b.x > a.x + a.w;
-          if (!next)
-            throw new Error(`${name} step ${s}: call ${k} is above and left of call ${k - 1}`);
-          if (b.y < a.y) columns++;
+        if (!plan) continue;
+        const at = `${name} step ${s}`;
+        for (const w of plan.wires) {
+          wires++;
+          const xs = w.points.map(([x]) => x);
+          // no segment runs leftward, so no wire does
+          for (let k = 1; k < xs.length; k++)
+            if (xs[k]! < xs[k - 1]! - 0.5) throw new Error(`${at}: ${w.from}>${w.to} runs back`);
+          for (const [x, y] of w.points)
+            expect(x >= 0 && y >= 0 && x <= plan.width && y <= plan.height).toBe(true);
         }
+        const rects: [string, Rect][] = plan.items.map((i) => [i.key, i.rect]);
+        for (const [k, c] of (plan.calls ?? []).entries())
+          if (!c.nested && !c.calleeBox) rects.push([`box#${k}`, c.rect]);
+        if (!plan.calls && plan.box && !plan.nested && !plan.calleeBox)
+          rects.push(['box', plan.box]);
+        for (const [k, v] of (plan.valuesAll ?? (plan.values ? [plan.values] : [])).entries())
+          rects.push([`values ${k}`, v]);
+        for (let i = 0; i < rects.length; i++) {
+          const [ka, ra] = rects[i]!;
+          expect(ra.x >= 0 && ra.y >= 0).toBe(true);
+          expect(ra.x + ra.w).toBeLessThanOrEqual(plan.width);
+          expect(ra.y + ra.h).toBeLessThanOrEqual(plan.height);
+          for (let j = i + 1; j < rects.length; j++)
+            if (overlap(ra, rects[j]![1])) throw new Error(`${at}: ${ka} overlaps ${rects[j]![0]}`);
+        }
+        const again = JSON.stringify(plan);
+        tp!.setStep(s);
+        expect(JSON.stringify(tp!.plan)).toBe(again);
+        const svg = host.querySelector('svg.md-stage-wires')!;
+        expect([svg.getAttribute('width'), svg.getAttribute('height')]).toEqual([
+          String(plan.width),
+          String(plan.height),
+        ]);
       }
     }
-    expect(lines).toBeGreaterThan(5);
-    expect(columns).toBeGreaterThan(0); // some line did go into a second column
-  }, 120000);
+    expect(wires).toBeGreaterThan(200);
+    expect(slowest).toBeLessThan(500); // a few ms in a browser; jsdom's DOM work dominates here
+  }, 240000);
+
+  test('a call that changes an object it also takes in ends in a short stub, not a wire back', () => {
+    const base = {
+      kind: 'instance',
+      object: null,
+      token: null,
+      port: null,
+      changed: true,
+    } as const;
+    const plan = planStage(
+      {
+        node: 'c1',
+        kind: 'call',
+        execution: null,
+        i: 3,
+        line: 4,
+        error: null,
+        failed: false,
+        dropped: 0,
+        participants: [
+          { ...base, role: 'input', node: 'x', param: 'a', edge: 'e1' },
+          { ...base, role: 'output', node: 'x', param: '0', edge: 'e2' },
+        ],
+        values: [],
+      },
+      () => ({ w: 100, h: 50 }),
+      { w: 140, h: 60 },
+      () => false,
+      undefined,
+      null,
+      { nameOf: () => 'df' },
+    );
+    expect(plan.items).toHaveLength(1);
+    const stub = plan.wires.find((w) => w.stub)!;
+    expect(stub.to).toBe('x');
+    expect(stub.points).toHaveLength(2);
+    expect(stub.points[0]![0]).toBe(plan.box!.x + plan.box!.w);
+    expect(stub.points[1]![0]).toBeGreaterThan(stub.points[0]![0]);
+    expect(stub.points[1]![0]).toBeLessThanOrEqual(plan.width);
+    expect(stub.label!.name).toBe('changes df');
+  });
+
+  test('the wires of earlier calls are quieter', async () => {
+    const { model } = await open('edge_nosig');
+    tp!.setStep(model.steps.length);
+    expect(host.querySelectorAll('.md-stage-wires .md-past-wire').length).toBeGreaterThan(0);
+    tp!.setStep(1);
+    expect(host.querySelectorAll('.md-past-wire')).toHaveLength(0);
+  });
 
   test('no card, call box or value of a line overlaps another, and every card is on the canvas', async () => {
     let checked = 0;
