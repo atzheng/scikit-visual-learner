@@ -1,11 +1,18 @@
 import { stateAt, type ValueSummary } from '@machines/log';
 import { attrDocTarget } from '@machines/render';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { DocsOpenerContext } from '../docs/opener';
 import { useStore } from '../store';
 import { clampStep } from '../timeline/steps';
 import './inspect.css';
-import { attrRows, inspectTarget, valueLine, type AttrRow } from './model';
+import {
+  attrRows,
+  inspectTarget,
+  isDismissed,
+  valueLine,
+  type AttrRow,
+  type Dismissal,
+} from './model';
 import { ValueBody } from './Preview';
 
 /**
@@ -17,16 +24,27 @@ export function InstanceDiff() {
   const model = useStore((s) => s.model);
   const log = useStore((s) => s.log);
   const step = useStore((s) => s.step);
-  const selected = useStore((s) => s.selection.node);
+  const selection = useStore((s) => s.selection);
+  const selected = selection.node;
   // the two-pane stage already marks the owner's changed attributes: the panel opens on a click or Enter only
   const explicitOnly = useStore((s) => s.view) === 'two';
   const [open, setOpen] = useState<string | null>(null);
-  const [dismissed, setDismissedKey] = useState<string | null>(null);
-  const setDismissed = (k: string | null) => {
-    setDismissedKey(k);
-    // two-pane: the panel belongs to the clicked card, so closing it forgets the selection
-    if (explicitOnly) useStore.setState({ selection: {} });
-  };
+  const [dismissed, setDismissed] = useState<Dismissal | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  // the card (or row in it) that had focus when the panel was last asked for: closing returns there
+  const opener = useRef<HTMLElement | SVGElement | null>(null);
+  useEffect(
+    () =>
+      useStore.subscribe((s, prev) => {
+        if (s.selection === prev.selection || !s.selection.node) return;
+        const a = document.activeElement;
+        opener.current =
+          (a instanceof HTMLElement || a instanceof SVGElement) && a.closest('[data-node]')
+            ? a
+            : null;
+      }),
+    [],
+  );
   const openDocsFn = useContext(DocsOpenerContext);
 
   const state = useMemo(
@@ -41,14 +59,31 @@ export function InstanceDiff() {
     [model, log, state, selected, explicitOnly],
   );
   const key = target ? `${target.node.id}@${state?.current ?? ''}` : null;
-  const visible = target !== null && dismissed !== key;
+  const visible = target !== null && !isDismissed(dismissed, key, selection);
+  const close = () => {
+    if (!target) return;
+    const { selection: now } = useStore.getState();
+    setDismissed({ key, selection: now });
+    // focus that is elsewhere (the editor, the timeline) stays where it is
+    const a = document.activeElement;
+    const lost = !a || a === document.body || panel.current?.contains(a);
+    // two-pane: the panel belongs to the clicked card, so closing it forgets the selection
+    if (explicitOnly) useStore.setState({ selection: {} });
+    if (!lost) return;
+    const card = opener.current?.isConnected
+      ? opener.current
+      : document.querySelector<SVGElement>(
+          `.md-card:not([hidden]) g.md-node[data-node="${CSS.escape(now.node ?? target.node.id)}"]`,
+        );
+    card?.focus();
+  };
   // Esc closes the panel too (a pinned preview takes the first Esc)
   useEffect(() => {
     if (!visible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (useStore.getState().selection.edge) return;
-      setDismissed(key);
+      close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -64,12 +99,12 @@ export function InstanceDiff() {
   };
 
   return (
-    <aside className="inspect-panel" aria-label={`Attributes of ${title}`}>
+    <aside ref={panel} className="inspect-panel" aria-label={`Attributes of ${title}`}>
       <header className="inspect-head">
         <h2>
           {title} <span className="inspect-class">{target.node.className}</span>
         </h2>
-        <button type="button" onClick={() => setDismissed(key)} aria-label="Close attributes panel">
+        <button type="button" onClick={close} aria-label="Close attributes panel">
           ×
         </button>
       </header>
