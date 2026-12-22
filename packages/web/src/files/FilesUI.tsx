@@ -41,13 +41,13 @@ export function useDropUpload(): void {
   );
 }
 
-/** Says which file replaced the code, how to get the old code back and what a reload keeps. */
+/** Says which file replaced the code, how to get the old code back and how to find it after a reload. */
 export function OpenedNotice() {
-  const { name, dropsOnReload } = useOpened();
+  const { name, overLink } = useOpened();
   const text = [
     name && `Opened ${name}. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.`,
-    dropsOnReload &&
-      `This page came from a link, so a reload drops ${dropsOnReload} and your changes to it.`,
+    overLink &&
+      `This page came from a link, so ${overLink} is kept apart from your own code. After a reload, choose it in the Menu under “Restore changed link code”.`,
   ]
     .filter(Boolean)
     .join(' ');
