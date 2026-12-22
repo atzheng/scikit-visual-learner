@@ -9,15 +9,14 @@ import types
 import warnings
 
 # a lookup imports nothing, so the libraries these tests document are loaded here
-import matplotlib.axes
-import matplotlib.pyplot
+import matplotlib.axes  # noqa: F401
+import matplotlib.pyplot  # noqa: F401
 import numpy
-import pandas
 import pytest
-import scipy.stats
-import sklearn.linear_model
-import sklearn.model_selection
-import sklearn.preprocessing
+import scipy.stats  # noqa: F401
+import sklearn.linear_model  # noqa: F401
+import sklearn.model_selection  # noqa: F401
+import sklearn.preprocessing  # noqa: F401
 
 from machines.docs import doc_url, docs, library_versions, parse_numpydoc
 
