@@ -857,6 +857,47 @@ async function main(): Promise<void> {
         (await stored('machines.source.v1'))?.trim() === 'e2e_own = 0',
         'the autosave slot changed',
       );
+
+      // A second link, changed, then the first restored: both survive a real reload.
+      await setSource(page, 'e2e_link_b = 1\n');
+      await page.getByRole('button', { name: 'Share', exact: true }).click();
+      await page.locator('.share-pop').waitFor({ timeout: 5000 });
+      const urlB = (await manual.count())
+        ? await manual.inputValue()
+        : await page.evaluate(() => navigator.clipboard.readText());
+      await p.goto(urlB);
+      await waitReady(p, LONG);
+      await p
+        .getByText(/Code from a link/)
+        .first()
+        .waitFor({ timeout: 5000 });
+      await setSource(p, 'e2e_link_b_changed = 3\n');
+      await p.waitForFunction(() =>
+        localStorage.getItem('machines.linkwork.v1')?.includes('e2e_link_b_changed'),
+      );
+      await notice.getByRole('button', { name: 'Restore' }).click();
+      check((await code()) === 'e2e_link_changed = 2', 'the older work was not restored');
+      await p.reload();
+      await waitReady(p, LONG);
+      const restoreItem = async () => {
+        await p.getByRole('button', { name: 'Menu' }).click();
+        await p.getByRole('menuitem', { name: 'Restore changed link code' }).click();
+      };
+      await restoreItem();
+      check((await code()) === 'e2e_link_changed = 2', 'work A was lost');
+      await restoreItem();
+      check((await code()) === 'e2e_link_b_changed = 3', 'work B was lost');
+      check(
+        (await stored('machines.source.v1'))?.trim() === 'e2e_own = 0',
+        'the autosave slot changed',
+      );
+      await p.getByRole('button', { name: 'Menu' }).click();
+      await p.evaluate(`localStorage.removeItem('machines.linkwork.prev.v1')`);
+      await p.getByRole('menuitem', { name: 'Restore changed link code' }).click();
+      check(
+        await p.evaluate(() => document.activeElement?.textContent === 'Menu'),
+        'a menu item that did nothing did not return focus to Menu',
+      );
       await ctx3.close();
     });
 

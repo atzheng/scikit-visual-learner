@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { useFiles } from '../files/filesStore';
 import { useStore } from '../store';
 import {
+  atRisk,
   canRestore,
   dismissLinkWork,
   missingFiles,
+  noticeKey,
+  offerOf,
   restoreFromMenu,
   restoreOffer,
   useLinkWork,
@@ -12,24 +15,33 @@ import {
 
 /** Offers the reader's saved changes to link code, and says what happened after a restore. */
 export function RestoreNotice() {
-  const { offer, dismissed, replaced, restored } = useLinkWork();
+  const { slots, mine, dismissed, restored } = useLinkWork();
   const source = useStore((s) => s.source);
   const origin = useStore((s) => s.origin);
   const loaded = useFiles((s) => s.files);
-  const work = restored ?? (offer && !dismissed && offer.code !== source ? offer : null);
+  const offer = offerOf(slots, source, mine);
+  const risk = atRisk(slots, source, origin);
+  const hidden = offer !== null && dismissed.includes(noticeKey(offer, risk));
+  const work = restored ?? (hidden ? null : offer);
+  const two = slots.cur && slots.prev && slots.cur.code !== slots.prev.code;
 
   let text = '';
   if (work) {
     if (restored) {
       text =
         'Restored your changes. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.';
-    } else if (replaced) {
-      text = 'Your earlier changes to code from a link can still be restored until you reload.';
-    } else if (origin === 'link') {
+      if (offer) text += ' Your changes to other linked code are saved too.';
+    } else if (risk) {
       text =
-        'You have changes to code from a link saved in this browser. Changing this code will replace them.';
+        'Two sets of changes to code from links are saved in this browser, and only two are kept. If you change this code, the older set is thrown away.';
     } else {
-      text = 'You changed code from a link earlier, and your changes are saved in this browser.';
+      text =
+        origin === 'link'
+          ? 'You have changes to code from a link saved in this browser.'
+          : 'You changed code from a link earlier, and your changes are saved in this browser.';
+      if (two && offer === slots.cur && source !== slots.prev?.code) {
+        text += ' An older set of changes is saved too.';
+      }
     }
     const missing = missingFiles(work, loaded);
     if (missing.length) {
@@ -50,9 +62,9 @@ export function RestoreNotice() {
       <span className="banner-text" role="status">
         {shown}
       </span>
-      {work && !restored && (
+      {work && offer && (
         <button type="button" onClick={restoreOffer}>
-          Restore
+          {restored ? 'Restore the other changes' : 'Restore'}
         </button>
       )}
       {work && (
@@ -71,9 +83,12 @@ export function RestoreMenuItem({ onDone }: { onDone(): void }) {
     <button
       type="button"
       role="menuitem"
-      onClick={() => {
-        onDone();
-        restoreFromMenu();
+      onClick={(e) => {
+        const opener = e.currentTarget
+          .closest('.menu')
+          ?.querySelector<HTMLElement>(':scope > button');
+        onDone(); // the item goes with the menu
+        if (!restoreFromMenu()) opener?.focus();
       }}
     >
       Restore changed link code

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { STARTER_EXAMPLE } from '../course';
 import { addLinkFiles } from '../files/filesStore';
-import { getLocalStorage, readAutosave, readLinkWork } from '../storage/autosave';
-import { flushAutosave, forgetRestore, offerLinkWork, setLinkFiles } from '../storage/linkWork';
+import { getLocalStorage, readAutosave } from '../storage/autosave';
+import { flushAutosave, forgetRestore, startNewWork } from '../storage/linkWork';
 import { useStore } from '../store';
 import { decodeShare, fragmentPayload } from './link';
 import { hasUnsavedWork, nextOrigin } from './origin';
@@ -75,10 +75,8 @@ export async function loadFromHash(
     return;
   }
   flushAutosave(); // the latest keystrokes, before the editor is replaced
-  const saved = readLinkWork(getLocalStorage());
-  offerLinkWork(saved?.code === r.payload.code ? null : saved);
   forgetRestore();
-  setLinkFiles(Object.keys(r.payload.files ?? {}));
+  startNewWork(Object.keys(r.payload.files ?? {}));
   baseline = r.payload.code;
   useShare.setState({ linkSource: r.payload.code, loadError: null });
   useStore.setState({ source: r.payload.code, origin: 'link' });
@@ -90,6 +88,7 @@ export function backToMyCode(): void {
   loadSeq++;
   flushAutosave(); // the latest keystrokes on the link code go to their slot
   forgetRestore();
+  startNewWork([]);
   const saved = readAutosave(getLocalStorage());
   const source = saved ?? STARTER_EXAMPLE;
   baseline = source;

@@ -5,12 +5,9 @@
  */
 
 import { fragmentPayload } from '../share/link';
+import { readSlots, saveWork, writeSlots } from './linkSlots';
 
 export const AUTOSAVE_KEY = 'machines.source.v1';
-/** Recovery copy of link code the reader edited. Never restored automatically (CONTRACTS.md 10.14). */
-export const LINK_WORK_KEY = 'machines.linkwork.v1';
-/** Names of the data files that came with the link of that work (JSON array). The files are not kept. */
-export const LINK_WORK_FILES_KEY = 'machines.linkwork.files.v1';
 export const AUTOSAVE_DELAY_MS = 600;
 
 export type Origin = 'starter' | 'autosave' | 'link' | 'edited';
@@ -59,32 +56,6 @@ export function clearAutosave(kv: KV | null): void {
   }
 }
 
-export interface LinkWork {
-  code: string;
-  /** Data files the link brought, by the names the link used. */
-  files: string[];
-}
-
-/** The saved link work, or null when there is none. A blank slot counts as none. */
-export function readLinkWork(kv: KV | null): LinkWork | null {
-  if (!kv) return null;
-  let code: string | null;
-  try {
-    code = kv.getItem(LINK_WORK_KEY);
-  } catch {
-    return null;
-  }
-  if (code === null || code.trim() === '') return null;
-  let files: string[] = [];
-  try {
-    const v: unknown = JSON.parse(kv.getItem(LINK_WORK_FILES_KEY) ?? '[]');
-    if (Array.isArray(v)) files = v.filter((n): n is string => typeof n === 'string');
-  } catch {
-    // a corrupt list only loses the warning about data files
-  }
-  return { code, files };
-}
-
 /**
  * What to do with the current editor state (CONTRACTS.md 10.14). The reader's own code lives in
  * the main slot. Code that arrived by link is never saved while untouched; once edited (origin
@@ -92,22 +63,20 @@ export function readLinkWork(kv: KV | null): LinkWork | null {
  * replace the reader's earlier work. The starter text is not saved, and returning to it clears
  * the main slot so an old autosave does not come back.
  *
- * The link slot (`saved`) is only overwritten by newer work: not by an emptied editor, not by the
- * starter (undo can bring it back over link code), and not by link code that was only run, still
- * exactly as it arrived (`linkSource`).
+ * A blank editor, the starter (undo can bring it back over link code) and link code still exactly
+ * as it arrived (`linkSource`) are not changed work, so they are not saved. Which of the two link
+ * slots takes a save is `saveWork` in ./linkSlots.
  */
 export function autosaveAction(s: {
   origin: Origin;
   source: string;
   starter: string;
   linkSource?: string | null;
-  saved?: string | null;
 }): 'save' | 'save-link' | 'clear' | 'skip' {
   if (s.origin === 'link') return 'skip';
   if (s.origin === 'edited') {
-    if (s.source.trim() === '' || s.source === s.starter) return 'skip';
-    const untouched = s.source === s.linkSource;
-    return untouched && s.saved != null && s.saved !== s.source ? 'skip' : 'save-link';
+    const unchanged = s.source === s.starter || s.source === s.linkSource;
+    return unchanged || s.source.trim() === '' ? 'skip' : 'save-link';
   }
   return s.source === s.starter ? 'clear' : 'save';
 }
@@ -132,7 +101,14 @@ export interface Autosaver {
 
 export function createAutosaver(opts: {
   kv: KV | null;
-  state(): { origin: Origin; source: string; linkSource?: string | null; files?: string[] };
+  state(): {
+    origin: Origin;
+    source: string;
+    linkSource?: string | null;
+    /** See `saveWork`. */
+    mine?: string | null;
+    files?: string[];
+  };
   /** Called after link work was written to its slot. */
   onSaveLink?: (code: string) => void;
   starter: string;
@@ -155,15 +131,14 @@ export function createAutosaver(opts: {
   const apply = (): void => {
     timer = null;
     const s = opts.state();
-    const saved = s.origin === 'edited' ? (readLinkWork(opts.kv)?.code ?? null) : null;
-    const a = autosaveAction({ ...s, starter: opts.starter, saved });
+    const a = autosaveAction({ ...s, starter: opts.starter });
     if (a === 'save') wrote(writeAutosave(opts.kv, s.source));
     else if (a === 'save-link') {
-      const ok = writeAutosave(opts.kv, s.source, LINK_WORK_KEY);
+      const slots = readSlots(opts.kv);
+      const work = { code: s.source, files: s.files ?? [] };
+      const ok = writeSlots(opts.kv, slots, saveWork(slots, s.mine ?? null, work));
       wrote(ok);
-      if (!ok) return;
-      writeAutosave(opts.kv, JSON.stringify(s.files ?? []), LINK_WORK_FILES_KEY);
-      opts.onSaveLink?.(s.source);
+      if (ok) opts.onSaveLink?.(s.source);
     } else if (a === 'clear') clearAutosave(opts.kv);
   };
   return {

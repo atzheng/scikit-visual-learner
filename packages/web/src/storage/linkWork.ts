@@ -1,31 +1,35 @@
 /**
  * Bringing back the reader's changes to link code (CONTRACTS.md 10.14). They are saved apart from
- * the reader's own code and are only restored when the reader asks. A restore keeps origin
- * 'edited', so the restored code never overwrites the reader's own autosave.
+ * the reader's own code, in two slots (./linkSlots), and are only restored when the reader asks. A
+ * restore keeps origin 'edited', so the restored code never overwrites the reader's own autosave.
  */
 
 import { create } from 'zustand';
 import { pushNotes } from '../files/filesStore';
 import { dismissOpened } from '../files/openFiles';
+import { STARTER_EXAMPLE } from '../course';
+import { useShare } from '../share/shareState';
 import { useStore } from '../store';
+import { getLocalStorage, writeAutosave, type Origin } from './autosave';
 import {
-  getLocalStorage,
-  readLinkWork,
-  writeAutosave,
+  NO_SLOTS,
+  promote,
+  readSlots,
+  saveWork,
+  writeSlots,
   type LinkWork,
-  type Origin,
-} from './autosave';
+  type Slots,
+} from './linkSlots';
 
-/** A digest of the work whose notice the reader dismissed. */
+/** Digests of the notices the reader dismissed. */
 export const DISMISSED_KEY = 'machines.linkwork.dismissed.v1';
 
 interface LinkWorkState {
-  /** Saved work found when the page or a link was opened. Held here even if the slot moves on. */
-  offer: LinkWork | null;
-  /** The reader dismissed the notice for this work. */
-  dismissed: boolean;
-  /** Newer link work has since been saved over `offer`, so only this page still has it. */
-  replaced: boolean;
+  /** The slots as last read. */
+  slots: Slots;
+  /** The text this page last saved or restored; see `saveWork`. */
+  mine: string | null;
+  dismissed: string[];
   /** Set by a restore, until the reader dismisses the message or the code changes. */
   restored: LinkWork | null;
   /** Names of the data files that belong to the link code in the editor. */
@@ -33,9 +37,9 @@ interface LinkWorkState {
 }
 
 export const useLinkWork = create<LinkWorkState>()(() => ({
-  offer: null,
-  dismissed: false,
-  replaced: false,
+  slots: NO_SLOTS,
+  mine: null,
+  dismissed: [],
   restored: null,
   files: [],
 }));
@@ -45,6 +49,46 @@ let flush: () => void = () => {};
 export const setFlush = (f: () => void): void => void (flush = f);
 export const flushAutosave = (): void => flush();
 
+export const refreshSlots = (): void =>
+  useLinkWork.setState({ slots: readSlots(getLocalStorage()) });
+
+function readDismissed(): string[] {
+  try {
+    return getLocalStorage()?.getItem(DISMISSED_KEY)?.split(',') ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** At page start. */
+export function loadLinkWork(): void {
+  useLinkWork.setState({ mine: null, dismissed: readDismissed(), files: [] });
+  refreshSlots();
+}
+
+/** Other code is about to be loaded: what is saved now is older work, not to be overwritten. */
+export function startNewWork(files: string[]): void {
+  useLinkWork.setState({ mine: null, files });
+  refreshSlots();
+}
+
+export function noteSaved(code: string): void {
+  useLinkWork.setState({ mine: code });
+  refreshSlots();
+}
+
+/** The saved work to offer: the newest that is neither in the editor nor being edited here. */
+export function offerOf(slots: Slots, source: string, mine: string | null): LinkWork | null {
+  const other = [slots.cur, slots.prev].find((w) => w && w.code !== source && w.code !== mine);
+  return other ?? null;
+}
+
+/** True when changing the link code just loaded would throw away the older saved work. */
+export function atRisk({ cur, prev }: Slots, source: string, origin: Origin): boolean {
+  if (origin !== 'link' || !cur || !prev || cur.code === prev.code) return false;
+  return cur.code !== source && prev.code !== source;
+}
+
 /** FNV-1a, enough to tell one saved program from another. */
 function digest(s: string): string {
   let h = 0x811c9dc5;
@@ -52,39 +96,24 @@ function digest(s: string): string {
   return `${s.length}:${(h >>> 0).toString(16)}`;
 }
 
-function wasDismissed(code: string): boolean {
-  try {
-    return getLocalStorage()?.getItem(DISMISSED_KEY) === digest(code);
-  } catch {
-    return false;
-  }
-}
-
-export function offerLinkWork(work: LinkWork | null): void {
-  useLinkWork.setState({
-    offer: work,
-    dismissed: work !== null && wasDismissed(work.code),
-    replaced: false,
-  });
-}
-
-export const setLinkFiles = (files: string[]): void => useLinkWork.setState({ files });
-
-export function noteSaved(code: string): void {
-  const { offer } = useLinkWork.getState();
-  if (offer) useLinkWork.setState({ replaced: code !== offer.code });
-}
+/** A warning that work is about to be lost is told apart, so an earlier dismissal does not hide it. */
+export const noticeKey = (work: LinkWork, risk: boolean): string =>
+  digest(work.code) + (risk ? '!' : '');
 
 /** Hides the notice; nothing is deleted. */
 export function dismissLinkWork(): void {
-  const { offer, restored } = useLinkWork.getState();
-  if (restored) return useLinkWork.setState({ restored: null });
-  if (offer) writeAutosave(getLocalStorage(), digest(offer.code), DISMISSED_KEY);
-  useLinkWork.setState({ dismissed: true });
+  const { slots, mine, restored, dismissed } = useLinkWork.getState();
+  const { source, origin } = useStore.getState();
+  const work = offerOf(slots, source, mine);
+  const next = work
+    ? [...dismissed, noticeKey(work, atRisk(slots, source, origin))].slice(-6)
+    : dismissed;
+  writeAutosave(getLocalStorage(), next.join(','), DISMISSED_KEY);
+  useLinkWork.setState({ dismissed: next, restored: null });
 }
 
 /** The code before the last restore, so that undo gives it back its origin too. */
-let undo: { source: string; origin: Origin; code: string } | null = null;
+let undo: { source: string; origin: Origin; files: string[]; code: LinkWork } | null = null;
 
 /** Other code was loaded: the last restore no longer matters. */
 export function forgetRestore(): void {
@@ -92,57 +121,76 @@ export function forgetRestore(): void {
   useLinkWork.setState({ restored: null });
 }
 
-function restore(work: LinkWork): void {
+const refuse = (kind: 'error' | 'warn', text: string): false => {
+  pushNotes([{ kind, text }]);
+  return false;
+};
+
+/** Puts the chosen saved work in the editor. False when nothing was done. */
+function restore(choose: (slots: Slots, source: string) => LinkWork | null): boolean {
   if (useStore.getState().running) {
-    pushNotes([{ kind: 'error', text: 'Stop the run before restoring your code.' }]);
-    return;
+    return refuse('error', 'Stop the run before restoring your code.');
   }
   flush(); // the reader's own latest keystrokes, before the editor is replaced
   const before = useStore.getState();
-  if (before.source === work.code) return;
+  const { mine, files } = useLinkWork.getState();
+  const kv = getLocalStorage();
+  const stored = readSlots(kv); // read now: another tab may have saved since
+  const work = choose(stored, before.source);
+  if (!work) return refuse('warn', 'Your changed link code is already in the editor.');
+  // Changed link code in the editor is saved before it is replaced.
+  const changed =
+    before.origin === 'edited' &&
+    before.source.trim() !== '' &&
+    before.source !== STARTER_EXAMPLE &&
+    before.source !== useShare.getState().linkSource;
+  const kept = changed ? saveWork(stored, mine, { code: before.source, files }) : stored;
+  const next = promote(kept, work);
+  const moved = next.cur !== stored.cur || next.prev !== stored.prev;
+  if (moved && !writeSlots(kv, stored, next)) {
+    return refuse(
+      'error',
+      'The browser could not save your current code, so nothing was restored.',
+    );
+  }
   forgetRestore();
   dismissOpened();
-  setLinkFiles(work.files);
+  useLinkWork.setState({ slots: next, mine: work.code, files: work.files });
   // The editor turns this into one transaction, so undo brings the old code back.
   useStore.setState({ source: work.code, origin: 'edited' });
-  undo = { source: before.source, origin: before.origin, code: work.code };
-  useLinkWork.setState({ offer: null, restored: work });
+  undo = { source: before.source, origin: before.origin, files, code: work };
+  useLinkWork.setState({ restored: work });
   document.querySelector<HTMLElement>('#pane-editor .cm-content')?.focus();
+  return true;
 }
 
-/** The notice's button: the work that was there when the page or link was opened. */
-export function restoreOffer(): void {
-  const { offer } = useLinkWork.getState();
-  if (offer) restore(offer);
-}
+/** The notice's button. */
+export const restoreOffer = (): boolean =>
+  restore((slots, source) => offerOf(slots, source, useLinkWork.getState().mine));
+
+/** The menu item: the newest saved work that is not in the editor. */
+export const restoreFromMenu = (): boolean =>
+  restore((slots, source) => [slots.cur, slots.prev].find((w) => w && w.code !== source) ?? null);
 
 /** True when the menu has something to restore. */
 export function canRestore(): boolean {
-  return useLinkWork.getState().offer !== null || readLinkWork(getLocalStorage()) !== null;
-}
-
-/** The menu item: what is saved now, else the older work this page still holds. */
-export function restoreFromMenu(): void {
-  flush();
-  const source = useStore.getState().source;
-  const work = [readLinkWork(getLocalStorage()), useLinkWork.getState().offer].find(
-    (w) => w && w.code !== source,
-  );
-  if (work) restore(work);
-  else pushNotes([{ kind: 'warn', text: 'Your changed link code is already in the editor.' }]);
+  const { cur, prev } = readSlots(getLocalStorage());
+  return cur !== null || prev !== null;
 }
 
 useStore.subscribe((s, prev) => {
   if (s.source === prev.source) return;
-  if (useLinkWork.getState().restored && s.source !== undo?.code) {
+  if (useLinkWork.getState().restored && s.source !== undo?.code.code) {
     useLinkWork.setState({ restored: null });
   }
   if (!undo) return;
-  // Undo and redo of the restore move the origin with the code.
+  // Undo and redo of the restore move the origin, and which work goes on, with the code.
   if (s.source === undo.source && s.origin === 'edited') {
+    useLinkWork.setState({ mine: s.source, files: undo.files });
     useStore.setState({ origin: undo.origin });
-  } else if (s.source === undo.code && s.origin !== 'edited') {
-    useStore.setState({ origin: 'edited' });
+  } else if (s.source === undo.code.code) {
+    useLinkWork.setState({ mine: s.source, files: undo.code.files });
+    if (s.origin !== 'edited') useStore.setState({ origin: 'edited' });
   }
 });
 

@@ -4,6 +4,7 @@
  */
 
 import { create } from 'zustand';
+import { flushAutosave, startNewWork, useLinkWork } from '../storage/linkWork';
 import { useStore } from '../store';
 import { addUploads, pushNotes } from './filesStore';
 import { checkCodeFile, isCodeFile, readCodeFile, type CodeResult } from './notebook';
@@ -47,9 +48,13 @@ async function openCode(file: File): Promise<void> {
   if (refuseWhileRunning(file)) return; // a run can start while the file is read
   const before = useStore.getState();
   useOpened.setState({ name: null });
+  const fromLink = before.origin === 'link' || before.origin === 'edited';
+  if (fromLink) {
+    flushAutosave(); // the changes being replaced stay saved as the previous work
+    startNewWork(useLinkWork.getState().files);
+  }
   // The editor turns this into one transaction, so undo brings the old code back.
   before.setSource(r.code);
-  const fromLink = before.origin === 'link' || before.origin === 'edited';
   useOpened.setState({ name: file.name, overLink: fromLink ? file.name : null });
   document.querySelector<HTMLElement>('#pane-editor .cm-content')?.focus();
 }

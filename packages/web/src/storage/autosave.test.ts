@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   AUTOSAVE_KEY,
-  LINK_WORK_KEY,
   autosaveAction,
   chooseInitial,
   createAutosaver,
@@ -10,6 +9,7 @@ import {
   writeAutosave,
   type KV,
 } from './autosave';
+import { LINK_WORK_KEY } from './linkSlots';
 
 function memory(): KV & { data: Map<string, string> } {
   const data = new Map<string, string>();
