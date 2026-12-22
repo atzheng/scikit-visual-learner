@@ -597,10 +597,37 @@ async function main(): Promise<void> {
         await docs.getByText('Loading documentation').waitFor({ timeout: 5000 });
         await docs.getByText('Run your code to see its documentation.').waitFor({ timeout: LONG });
         await shotBothThemes(page, '12-docs-after-restart');
-        // the open panel asks again once a run is over
+        check(
+          (await docs.getByRole('heading').textContent()) === 'LinearRegression',
+          'the heading of an unresolved target is not the name the student used',
+        );
+        // the open panel asks again after every run: a syntax error imports nothing, the fixed run does
+        await setSource(page, `${program('notebook.py')}\ndef (\n`);
+        await runAndWait(page);
+        await docs
+          .getByText('Run your code to see its documentation.')
+          .waitFor({ timeout: 10_000 });
+        await setSource(page, program('notebook.py'));
         await runAndWait(page);
         await docs.locator('.doc-summary').waitFor({ timeout: 10_000 });
         await docs.getByRole('button', { name: 'Close documentation' }).click();
+        // closing the docs at a step where the box is not there must not drop focus either
+        for (const how of ['Enter', 'Escape']) {
+          await gotoStep(page, (await stepCount(page)).m);
+          await settle(page);
+          await card.focus();
+          await page.keyboard.press('?');
+          await docs.waitFor({ timeout: 5000 });
+          await gotoStep(page, 1);
+          await settle(page);
+          await docs.getByRole('button', { name: 'Close documentation' }).focus();
+          await page.keyboard.press(how);
+          await docs.waitFor({ state: 'detached', timeout: 5000 });
+          check(
+            (await focusNow()) !== 'body',
+            `closing the docs with ${how} dropped focus to body`,
+          );
+        }
       },
     );
 

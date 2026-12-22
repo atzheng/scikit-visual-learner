@@ -157,12 +157,12 @@ export function DocsPanel({ target, nodeId, model, log, step, onClose }: DocsPan
     headingRef.current?.focus();
   }, [target]);
 
-  // the panel said "run your code": ask again when a run is over
+  // nothing was found: a run may import what was missing, so ask again when one is over
   const finishedRun = useStore((s) => (s.running ? 0 : s.runSeq));
-  const unloaded = useRef(false);
-  unloaded.current = load.state === 'ready' && load.doc.unloaded === true;
+  const notFound = useRef(false);
+  notFound.current = load.state === 'ready' && load.doc.source === 'none';
   useEffect(() => {
-    if (finishedRun && unloaded.current) setAttempt((a) => a + 1);
+    if (finishedRun && notFound.current) setAttempt((a) => a + 1);
   }, [finishedRun]);
 
   const passed = useMemo(() => {
@@ -192,7 +192,8 @@ export function DocsPanel({ target, nodeId, model, log, step, onClose }: DocsPan
     >
       <header className="docs-head">
         <h2 ref={headingRef} tabIndex={-1}>
-          {doc?.qualname ?? target.name}
+          {/* an unresolved target's qualname is its private module path: show the name the student used */}
+          {doc && doc.source !== 'none' ? doc.qualname : target.name}
         </h2>
         <button
           type="button"

@@ -1,6 +1,7 @@
 import { stateAt, type ValueSummary } from '@machines/log';
 import { attrDocTarget } from '@machines/render';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { returnFocus } from '../diagram/focus';
 import { DocsOpenerContext } from '../docs/opener';
 import { useStore } from '../store';
 import { clampStep } from '../timeline/steps';
@@ -14,33 +15,6 @@ import {
   type Dismissal,
 } from './model';
 import { ValueBody } from './Preview';
-
-/**
- * Focus after the panel closes: back where it came from, else that box's card. The card may not exist at the
- * step shown (svl-wh1): then the current call's card, else any card, else the diagram pane, never `<body>`.
- */
-function returnFocus(opener: HTMLElement | SVGElement | null, node: string): void {
-  const card = '.md-card:not([hidden])';
-  const places = [
-    () => opener,
-    () => document.querySelector<SVGElement>(`${card} g.md-node[data-node="${CSS.escape(node)}"]`),
-    () => document.querySelector<SVGElement>(`${card} g.md-node[aria-current="step"]`),
-    () => document.querySelector<HTMLElement>(`.diagram-pane ${card} [tabindex="0"]`),
-  ];
-  for (const find of places) {
-    const el = find();
-    // a box that is not shown refuses focus
-    if (!el?.isConnected || el.closest('[hidden], .md-hidden')) continue;
-    el.focus();
-    if (document.activeElement === el) return;
-  }
-  const pane = document.querySelector<HTMLElement>('.diagram-pane');
-  if (!pane) return;
-  // focusable only while it holds focus: a click in the pane must not focus it
-  pane.tabIndex = -1;
-  pane.addEventListener('blur', () => pane.removeAttribute('tabindex'), { once: true });
-  pane.focus();
-}
 
 /**
  * Side panel: the attributes of an instance before and after the selected method call. It shows for a
