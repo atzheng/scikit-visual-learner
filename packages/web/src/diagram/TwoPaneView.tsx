@@ -11,7 +11,7 @@ import { clampStep } from '../timeline/steps';
 import './diagram.css';
 import type { DiagramPaneProps } from './DiagramPane';
 import { tooManyMessage } from './runBanner';
-import { useDocs, ViewToggle } from './shared';
+import { useDocs } from './shared';
 import { canvasPoint, nearestWire } from './view';
 
 /** At most one re-mount per this long while a run streams. */
@@ -291,7 +291,6 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
   return (
     <section className="diagram-pane" aria-label="Diagram">
       <div className="diagram-tools">
-        <ViewToggle />
         <button
           type="button"
           className="objects-toggle"

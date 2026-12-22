@@ -153,18 +153,15 @@ async function gotoStep(page: Page, target: number): Promise<void> {
 /** Visible boxes: nodes that are not hidden. */
 const visibleNodes = (page: Page) => page.locator('g.md-node[data-node]:not(.md-hidden)');
 
-/** Waits until the diagram stops moving (Follow pans and zooms the full diagram; the two-pane cards move to the stage). */
+/** Waits until the diagram stops moving (the cards move to the stage). */
 async function settle(page: Page, timeout = 5000): Promise<void> {
   // (a script string: tsx's name helpers do not exist in the page)
   await page.evaluate(`new Promise((resolve) => {
-    const key = () => {
-      const stage = document.querySelector('.diagram-stage');
-      if (stage) return stage.style.transform + '|' + JSON.stringify(stage.getBoundingClientRect());
-      // the two-pane view: every card's place
-      return [...document.querySelectorAll('.md-card')]
+    // every card's place
+    const key = () =>
+      [...document.querySelectorAll('.md-card')]
         .map((c) => JSON.stringify(c.getBoundingClientRect()))
         .join('');
-    };
     const t0 = performance.now();
     let last = key();
     let since = t0;
@@ -207,40 +204,23 @@ async function runToEnd(page: Page): Promise<void> {
 async function pointOnEdge(
   page: Page,
   edgeIndex: number,
-  two: boolean,
 ): Promise<{ x: number; y: number } | null> {
-  return page.evaluate(
-    ([k, two]) => {
-      const paths = [
-        ...document.querySelectorAll<SVGPathElement>('g.md-edge[data-edge]:not(.md-hidden) path'),
-      ];
-      const p = paths[k];
-      if (!p) return null;
-      const pt = p.getPointAtLength(p.getTotalLength() / 2);
-      const m = p.getScreenCTM();
-      if (!m) return null;
-      const x = m.a * pt.x + m.c * pt.y + m.e;
-      const y = m.b * pt.x + m.d * pt.y + m.f;
-      // only a point where the wire is on top and in view (not under a box, the panel or off-screen)
-      const top = document.elementFromPoint(x, y);
-      // the stage's wires take no pointer events: they only need to be in view and clear of every card
-      if (two) return top && !top.closest('.md-card') && top.closest('.md-stage') ? { x, y } : null;
-      const hit = top?.closest('g.md-edge');
-      return hit && hit === p.closest('g.md-edge') ? { x, y } : null;
-    },
-    [edgeIndex, two] as const,
-  );
-}
-
-type View = 'two' | 'full';
-
-async function setView(page: Page, view: View): Promise<void> {
-  await page
-    .getByRole('button', { name: view === 'two' ? 'Shelf and stage' : 'Full diagram' })
-    .click();
-  await page.locator(view === 'two' ? '[data-testid="twopane"]' : '.diagram-viewport').waitFor({
-    timeout: 10_000,
-  });
+  return page.evaluate((k) => {
+    const paths = [
+      ...document.querySelectorAll<SVGPathElement>('g.md-edge[data-edge]:not(.md-hidden) path'),
+    ];
+    const p = paths[k];
+    if (!p) return null;
+    const pt = p.getPointAtLength(p.getTotalLength() / 2);
+    const m = p.getScreenCTM();
+    if (!m) return null;
+    const x = m.a * pt.x + m.c * pt.y + m.e;
+    const y = m.b * pt.x + m.d * pt.y + m.f;
+    // only a point where the wire is on top and in view (not under a box, the panel or off-screen)
+    const top = document.elementFromPoint(x, y);
+    // the stage's wires take no pointer events: they only need to be in view and clear of every card
+    return top && !top.closest('.md-card') && top.closest('.md-stage') ? { x, y } : null;
+  }, edgeIndex);
 }
 
 /** The attribute panel opens by itself at a call step and covers the right of the pane: close it when present. */
@@ -256,10 +236,10 @@ async function closeAttributes(page: Page): Promise<void> {
   }
 }
 
-/** The core checks (run, step, hover/pin a wire, the fit step, attributes, docs) in one view of the diagram. */
-async function core(page: Page, view: View): Promise<void> {
-  await setView(page, view);
-  await step(`[${view}] run notebook.py: diagram boxes appear`, async () => {
+/** The core checks (run, step, hover/pin a wire, the fit step, attributes, docs) of the two-pane view. */
+async function core(page: Page): Promise<void> {
+  await page.getByTestId('twopane').waitFor({ timeout: 10_000 });
+  await step(`run notebook.py: diagram boxes appear`, async () => {
     await runAndWait(page);
     // the layout is asynchronous: it can land a moment after the run ends
     await page
@@ -289,10 +269,10 @@ async function core(page: Page, view: View): Promise<void> {
       (await page.locator('g.md-node[data-kind="instance"]').count()) > 0,
       'no instance box (LinearRegression)',
     );
-    await shotBothThemes(page, `02-notebook-end-${view}`);
+    await shotBothThemes(page, `02-notebook-end`);
   });
 
-  await step(`[${view}] step through every event with the arrow key`, async () => {
+  await step(`step through every event with the arrow key`, async () => {
     await gotoStep(page, 0);
     check((await currentEvent(page))?.includes('Before'), 'step 0 is not "Before the first step"');
     check((await page.locator('.cm-site-highlight').count()) === 0, 'editor span shown at step 0');
@@ -327,10 +307,10 @@ async function core(page: Page, view: View): Promise<void> {
     );
     check(withBox > 0 && boxes.size > 1, `current box did not move (${boxes.size} distinct)`);
     check(spans.size > 1, `editor span did not move (${spans.size} distinct)`);
-    await shot(page, `03-stepped-to-end-light-${view}`);
+    await shot(page, `03-stepped-to-end-light`);
   });
 
-  await step(`[${view}] hover a wire and see a preview`, async () => {
+  await step(`hover a wire and see a preview`, async () => {
     await gotoStep(page, (await stepCount(page)).m);
     await closeAttributes(page);
     const total = await page.locator('g.md-edge[data-edge]:not(.md-hidden) path').count();
@@ -338,7 +318,7 @@ async function core(page: Page, view: View): Promise<void> {
     await settle(page);
     let shown = false;
     for (let k = 0; k < total && !shown; k++) {
-      const pt = await pointOnEdge(page, k, view === 'two');
+      const pt = await pointOnEdge(page, k);
       if (!pt) continue;
       await page.mouse.move(pt.x - 40, pt.y - 40);
       await page.mouse.move(pt.x, pt.y, { steps: 4 });
@@ -351,7 +331,7 @@ async function core(page: Page, view: View): Promise<void> {
           () => false,
         );
       if (shown) {
-        await shot(page, `04-wire-preview-light-${view}`);
+        await shot(page, `04-wire-preview-light`);
         // Click pins it; Escape unpins.
         await page.mouse.click(pt.x, pt.y);
         await page.locator('.pv-popover.pinned').waitFor({ timeout: 2000 });
@@ -364,7 +344,7 @@ async function core(page: Page, view: View): Promise<void> {
     check(shown, `no preview on any of ${total} wires`);
   });
 
-  await step(`[${view}] the step summary at the fit step mentions coef_ (aria-live)`, async () => {
+  await step(`the step summary at the fit step mentions coef_ (aria-live)`, async () => {
     const { m } = await stepCount(page);
     const summary = page.getByTestId('step-summary');
     const live = page.getByTestId('step-summary-live');
@@ -394,52 +374,44 @@ async function core(page: Page, view: View): Promise<void> {
     check(/Before the program runs/.test((await summary.textContent()) ?? ''), 'step 0 summary');
   });
 
-  await step(
-    `[${view}] click the LinearRegression box at the fit step: coef_ changed`,
-    async () => {
-      const { m } = await stepCount(page);
-      let fit = -1;
-      for (let k = 1; k <= m && fit < 0; k++) {
-        await gotoStep(page, k);
-        if (/\bmodel\.fit\(/.test((await currentEvent(page)) ?? '')) fit = k;
-      }
-      check(fit > 0, 'no .fit step');
-      await settle(page); // Follow pans the diagram after a step; a click while it moves misses
-      const id = await page
-        .locator('g.md-node[data-kind="instance"]:not(.md-hidden)')
-        .filter({ hasText: 'LinearRegression' })
-        .first()
-        .getAttribute('data-node');
-      check(id, 'no visible LinearRegression box');
-      // The instance's frame is drawn in a background layer, so the group's own centre is covered by
-      // that layer's rect (same data-node) and by the calls inside. A real click on the frame's lower
-      // left corner (inside the pane, clear of the calls) is what a student does.
-      const frame = page.locator(`rect.md-inst-box[data-node="${id}"]`);
-      await frame.scrollIntoViewIfNeeded();
-      const bb = await frame.boundingBox();
-      check(bb, 'the LinearRegression frame has no box');
-      // (the two-pane card holds its method boxes and a "more methods" button at the bottom: click its title)
-      if (view === 'two') await page.mouse.click(bb.x + bb.width / 2, bb.y + 14);
-      else await page.mouse.click(bb.x + 8, bb.y + bb.height - 8);
-      const panel = page.getByRole('complementary', { name: /^Attributes of/ });
-      await panel.waitFor({ timeout: 5000 });
-      const row = panel.locator('tr.changed', { hasText: 'coef_' });
-      check((await row.count()) > 0, 'coef_ is not marked as changed at the fit step');
-      check(
-        /changed/i.test((await row.first().textContent()) ?? ''),
-        'changed row has no text flag',
-      );
-      await shot(page, `05-attributes-light-${view}`);
-      await panel.getByRole('button', { name: 'Close attributes panel' }).click();
-    },
-  );
+  await step(`click the LinearRegression box at the fit step: coef_ changed`, async () => {
+    const { m } = await stepCount(page);
+    let fit = -1;
+    for (let k = 1; k <= m && fit < 0; k++) {
+      await gotoStep(page, k);
+      if (/\bmodel\.fit\(/.test((await currentEvent(page)) ?? '')) fit = k;
+    }
+    check(fit > 0, 'no .fit step');
+    await settle(page); // the cards move after a step; a click while they move misses
+    const id = await page
+      .locator('g.md-node[data-kind="instance"]:not(.md-hidden)')
+      .filter({ hasText: 'LinearRegression' })
+      .first()
+      .getAttribute('data-node');
+    check(id, 'no visible LinearRegression box');
+    // The instance's frame is drawn in a background layer, so the group's own centre is covered by
+    // that layer's rect (same data-node) and by the calls inside: click the frame itself.
+    const frame = page.locator(`rect.md-inst-box[data-node="${id}"]`);
+    await frame.scrollIntoViewIfNeeded();
+    const bb = await frame.boundingBox();
+    check(bb, 'the LinearRegression frame has no box');
+    // (the card holds its method boxes and a "more methods" button at the bottom: click its title)
+    await page.mouse.click(bb.x + bb.width / 2, bb.y + 14);
+    const panel = page.getByRole('complementary', { name: /^Attributes of/ });
+    await panel.waitFor({ timeout: 5000 });
+    const row = panel.locator('tr.changed', { hasText: 'coef_' });
+    check((await row.count()) > 0, 'coef_ is not marked as changed at the fit step');
+    check(/changed/i.test((await row.first().textContent()) ?? ''), 'changed row has no text flag');
+    await shot(page, `05-attributes-light`);
+    await panel.getByRole('button', { name: 'Close attributes panel' }).click();
+  });
 
-  await step(`[${view}] the docs question mark opens the documentation`, async () => {
+  await step(`the docs question mark opens the documentation`, async () => {
     const { m } = await stepCount(page);
     await gotoStep(page, m);
     await closeAttributes(page);
     await settle(page);
-    // a row that is on screen, so the mouse can reach it (the full diagram can be panned off a node)
+    // a row that is on screen, so the mouse can reach it
     const rows = page.locator(
       'g.md-node[data-kind="instance"]:not(.md-hidden) g[data-doc-attr]:not(.md-hidden)',
     );
@@ -460,7 +432,7 @@ async function core(page: Page, view: View): Promise<void> {
       (await q.evaluate((e) => getComputedStyle(e).opacity)) === '0',
       'the row question mark is visible at rest',
     );
-    await shot(page, `10-docs-rest-${view}`);
+    await shot(page, `10-docs-rest`);
     // move the mouse over the row (locator.hover would scroll the pane and time out here)
     const box = await row.boundingBox();
     if (!box) throw new Error('the row has no box');
@@ -470,19 +442,19 @@ async function core(page: Page, view: View): Promise<void> {
       (await q.evaluate((e) => getComputedStyle(e).opacity)) === '1',
       'the row question mark is hidden on hover',
     );
-    await shot(page, `10-docs-hover-${view}`);
+    await shot(page, `10-docs-hover`);
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.waitForTimeout(300);
-    await shot(page, `10-docs-hover-dark-${view}`);
+    await shot(page, `10-docs-hover-dark`);
     await page.mouse.move(2, 2);
     await page.waitForTimeout(300);
-    await shot(page, `10-docs-rest-dark-${view}`);
+    await shot(page, `10-docs-rest-dark`);
     await page.emulateMedia({ colorScheme: 'light' });
     // the question mark is an aria-hidden glyph inside the row: click it without scrolling the pane
     await row.locator('[data-docs-row-btn]').dispatchEvent('click');
     const docs = page.getByRole('complementary', { name: 'Documentation' });
     await docs.waitFor({ timeout: 5000 });
-    await shot(page, `10-docs-${view}`);
+    await shot(page, `10-docs`);
     await docs.getByRole('button', { name: 'Close documentation' }).click();
     await docs.waitFor({ state: 'detached', timeout: 5000 });
   });
@@ -538,12 +510,25 @@ async function main(): Promise<void> {
     });
     if (!page) throw new Error('page did not load; nothing else can run');
 
-    for (const view of ['two', 'full'] as const) await core(page, view);
+    await core(page);
 
+    await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
+      await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
+      await page.reload();
+      await waitReady(page, LONG);
+      await page.getByTestId('twopane').waitFor({ timeout: 5000 });
+      check((await page.locator('.diagram-viewport').count()) === 0, 'the full diagram is shown');
+      for (const name of ['Shelf and stage', 'Full diagram'])
+        check((await page.getByRole('button', { name }).count()) === 0, `"${name}" is still there`);
+      check((await page.getByRole('group', { name: 'View' }).count()) === 0, 'view switch shown');
+      await runAndWait(page);
+      await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
+    });
+
+    // after the reload above, so no panel closed by an earlier check is still remembered as dismissed
     await step(
       'two-pane: the panel stays closed until I is pressed on a focused card',
       async () => {
-        await setView(page, 'two');
         await gotoStep(page, (await stepCount(page)).m);
         await settle(page);
         const panel = page.getByRole('complementary', { name: /^Attributes of/ });
@@ -563,44 +548,6 @@ async function main(): Promise<void> {
         await panel.getByRole('button', { name: 'Close attributes panel' }).click();
       },
     );
-
-    await step('the View toggle persists and works with the keyboard', async () => {
-      const two = page.getByRole('button', { name: 'Shelf and stage' });
-      const full = page.getByRole('button', { name: 'Full diagram' });
-      await setView(page, 'two');
-      await two.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Enter');
-      await page.locator('.diagram-viewport').waitFor({ timeout: 5000 });
-      await page.waitForFunction(
-        () => document.activeElement?.classList.contains('view-full') ?? false,
-        undefined,
-        { timeout: 2000 },
-      ); // focus stays on the toggle across the switch
-      check(
-        (await full.getAttribute('aria-pressed')) === 'true',
-        'Enter did not select Full diagram',
-      );
-      await page.reload();
-      await waitReady(page, LONG);
-      check(
-        (await page.getByRole('button', { name: 'Full diagram' }).getAttribute('aria-pressed')) ===
-          'true',
-        'the Full diagram choice did not survive a reload',
-      );
-      await setView(page, 'two');
-      await page.reload();
-      await waitReady(page, LONG);
-      await page.getByTestId('twopane').waitFor({ timeout: 5000 });
-      check(
-        (await page
-          .getByRole('button', { name: 'Shelf and stage' })
-          .getAttribute('aria-pressed')) === 'true',
-        'the Shelf and stage choice did not survive a reload',
-      );
-      await shot(page, '09-view-toggle-light');
-      await runAndWait(page);
-    });
 
     await step('output hides when stepping back', async () => {
       await gotoStep(page, (await stepCount(page)).m);
