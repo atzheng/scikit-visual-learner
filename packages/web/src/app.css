@@ -215,7 +215,7 @@ button:disabled {
 }
 
 .pane-timeline {
-  overflow: visible; /* an auto-height row: the timeline takes what it needs (its event list scrolls itself) */
+  overflow: visible; /* an auto-height row: the timeline takes what it needs */
   min-height: auto;
   border-bottom: 1px solid var(--border);
 }
