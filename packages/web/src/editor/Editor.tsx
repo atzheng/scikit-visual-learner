@@ -338,6 +338,7 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
   // Latest props for callbacks created once.
   const latest = useRef({ sites, runSource, onSiteAtCursor });
   latest.current = { sites, runSource, onSiteAtCursor };
+  const reportRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -432,6 +433,7 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
       state: EditorState.create({ doc: useStore.getState().source, extensions }),
     });
     viewRef.current = view;
+    reportRef.current = () => reportCursor(view);
 
     const controller: EditorController = {
       highlightSite(site) {
@@ -560,6 +562,9 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
       effects: readOnlyRef.current.reconfigure(EditorState.readOnly.of(running)),
     });
   }, [running]);
+
+  // a run brings new sites: report the call under the cursor without waiting for the cursor to move
+  useEffect(() => reportRef.current(), [sites, runSource]);
 
   return (
     <>

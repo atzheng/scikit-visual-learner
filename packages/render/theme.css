@@ -469,6 +469,18 @@
   font-size: 11px;
 }
 
+.md-legend-placeholder {
+  fill: none;
+  stroke: var(--md-inst-stroke);
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+}
+.md-legend-value {
+  fill: var(--md-bg);
+  stroke: var(--md-inst-stroke);
+  stroke-width: 1.5px;
+}
+
 /* The "?" docs button on a box corner (svl-3ms). Drawn only when the host handles onOpenDocs. */
 .md-docs-btn {
   cursor: pointer;
@@ -666,6 +678,10 @@ g[data-doc-attr]:focus-visible > .md-docs-btn {
   background: var(--md-type-fill);
   color: var(--md-type-text);
   white-space: nowrap;
+}
+/* svl-sft: the box under the editor cursor (`.md-hover`, as in the full diagram), heavier so it reads at a small zoom */
+.md-twopane .md-node.md-hover > .md-focus-ring {
+  stroke-width: 3px;
 }
 /* svl-17v: what an earlier call of the line made or used: kept, with its wires, but less saturated than the current call (text contrast is not reduced) */
 .md-stage-canvas .md-card.md-past:not(:hover):not(:focus-within),

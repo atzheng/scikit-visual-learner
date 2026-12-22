@@ -227,6 +227,97 @@ export const LEGEND_ITEMS: LegendItem[] = [
   },
 ];
 
+const fromFull = (id: string): LegendItem => LEGEND_ITEMS.find((i) => i.id === id)!;
+
+/**
+ * The legend of the two-pane view (svl-sft): only what that view draws, in words for beginners. Add an entry
+ * here for each new thing the view draws.
+ */
+export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
+  {
+    id: 'object',
+    covers: ['instance'],
+    label: 'Object: something your code made and kept, with its name and what it is',
+    level: 'basic',
+    cls: 'md-node md-instance',
+    draw: fromFull('instance').draw,
+  },
+  {
+    id: 'call',
+    covers: ['call'],
+    label: 'Call: a function or method the line runs. A method may sit inside its object',
+    level: 'basic',
+    cls: 'md-node md-call',
+    draw: (mk) => [box(mk)],
+  },
+  {
+    id: 'current',
+    covers: ['current'],
+    label: 'Thick outline: the call running at this step',
+    level: 'basic',
+    cls: 'md-node md-call md-current',
+    draw: (mk) => [box(mk)],
+  },
+  {
+    id: 'cursor',
+    covers: ['cursor'],
+    label: 'Dotted ring: the call under your cursor in the code',
+    level: 'basic',
+    cls: 'md-node md-call md-hover',
+    // the ring is a direct child of the node, as on a card
+    draw: (mk) => [
+      box(mk, { x: 6, y: 6, width: 32, height: 12 }),
+      mk('rect', { x: 2, y: 2, width: 40, height: 20, rx: 7 }, 'md-focus-ring'),
+    ],
+  },
+  {
+    id: 'in-use',
+    covers: ['placeholder'],
+    label: 'Dashed empty outline under Objects: the current line is using that object',
+    level: 'basic',
+    cls: 'md-node',
+    draw: (mk) => [
+      mk('rect', { x: 3, y: 4, width: 38, height: 16, rx: 8 }, 'md-legend-placeholder'),
+    ],
+  },
+  {
+    id: 'temporary',
+    covers: ['chip'],
+    label: 'temporary: a value used right away that was never given a name',
+    level: 'basic',
+    cls: 'md-chip',
+    draw: (mk) => [mk('rect', { x: 3, y: 4, width: 38, height: 16, rx: 8 }, 'md-chip-bg')],
+  },
+  {
+    id: 'argument',
+    covers: ['value'],
+    label: 'in, out: a plain value (a number, some text) given to a call or returned by it',
+    level: 'basic',
+    cls: 'md-node',
+    draw: (mk) => [
+      mk('rect', { x: 3, y: 4, width: 38, height: 16, rx: 3 }, 'md-legend-value'),
+      mk('text', { x: 9, y: 16 }, '', 'in 3'),
+    ],
+  },
+  {
+    id: 'wire',
+    covers: ['edge'],
+    label: 'Arrow: a value going into a call or coming out of it',
+    level: 'basic',
+    cls: 'md-edge',
+    draw: (mk) => [wire(mk, false)],
+  },
+  {
+    id: 'owner',
+    covers: ['owner-line'],
+    label: 'Dotted line marked owner: the object whose method is called',
+    level: 'basic',
+    cls: 'md-edge',
+    draw: (mk) => [mk('path', { d: 'M3 12H40', 'stroke-dasharray': '2 4' }, 'md-wire')],
+  },
+  { ...fromFull('error'), level: 'basic' },
+];
+
 /** A collapsible legend. Place it anywhere; it needs `theme.css`. */
 export function createLegend(doc: Document = document, open = false): HTMLElement {
   const root = doc.createElement('details');
@@ -242,7 +333,10 @@ export function createLegend(doc: Document = document, open = false): HTMLElemen
  * The legend body (no toggle), for hosts that bring their own button: a list of the `basic` entries (a class
  * instance, a function or method call) and under it a "More" expander with the rest (svl-1x4).
  */
-export function createLegendList(doc: Document = document): HTMLElement {
+export function createLegendList(
+  doc: Document = document,
+  items: readonly LegendItem[] = LEGEND_ITEMS,
+): HTMLElement {
   const root = doc.createElement('div');
   root.className = 'md-legend-body';
   const basic = doc.createElement('ul');
@@ -254,7 +348,7 @@ export function createLegendList(doc: Document = document): HTMLElement {
     if (text !== undefined) el.textContent = text;
     return el;
   };
-  for (const [k, item] of LEGEND_ITEMS.entries()) {
+  for (const [k, item] of items.entries()) {
     const li = doc.createElement('li');
     const svg = mk(
       'svg',
@@ -291,6 +385,7 @@ export function createLegendList(doc: Document = document): HTMLElement {
   const summary = doc.createElement('summary');
   summary.textContent = 'More';
   details.append(summary, more);
-  root.append(basic, details);
+  root.append(basic);
+  if (more.childElementCount > 0) root.append(details);
   return root;
 }

@@ -526,7 +526,10 @@ async function main(): Promise<void> {
         (await page.getByRole('button', { name: 'All objects' }).count()) === 0,
         '"All objects" is still there',
       );
-      check((await page.locator('.diagram-tools').count()) === 0, 'an empty toolbar row is shown');
+      check(
+        await page.locator('.diagram-tools').getByRole('button', { name: 'Legend' }).isVisible(),
+        'no Legend button after the run',
+      );
       await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
     });
 
@@ -553,6 +556,45 @@ async function main(): Promise<void> {
         await panel.getByRole('button', { name: 'Close attributes panel' }).click();
       },
     );
+
+    await step('two-pane: the cursor marks its card, and the Legend opens and closes', async () => {
+      await gotoStep(page, (await stepCount(page)).m);
+      await settle(page);
+      const at = (await stepCount(page)).n;
+      const marked = page.locator('.md-twopane .md-node.md-hover');
+      await page.locator('.cm-line', { hasText: 'model.fit(' }).getByText('fit').click();
+      await marked.first().waitFor({ timeout: 5000 });
+      check((await stepCount(page)).n === at, 'the cursor changed the step');
+      check(
+        await page.evaluate(() => document.activeElement?.closest('.cm-editor') !== null),
+        'the highlight took focus from the editor',
+      );
+      await page.keyboard.type('x');
+      await marked
+        .first()
+        .waitFor({ state: 'detached', timeout: 5000 })
+        .catch(() => undefined);
+      check((await marked.count()) === 0, 'a stale highlight is left after an edit');
+      await page.keyboard.press('Backspace');
+
+      const button = page.locator('.diagram-tools').getByRole('button', { name: 'Legend' });
+      const legend = page.getByRole('group', { name: 'Legend' });
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await legend.waitFor({ timeout: 5000 });
+      check(!/stage/i.test((await legend.textContent()) ?? ''), 'the Legend says "stage"');
+      await legend.focus();
+      await page.keyboard.press('Escape');
+      check((await legend.count()) === 0, 'Escape did not close the Legend');
+      check(
+        await button.evaluate((b) => b === document.activeElement),
+        'focus did not return to the Legend button',
+      );
+      await button.click();
+      await legend.waitFor({ timeout: 5000 });
+      await button.click();
+      check((await legend.count()) === 0, 'a second click did not close the Legend');
+    });
 
     await step('output hides when stepping back', async () => {
       await gotoStep(page, (await stepCount(page)).m);
