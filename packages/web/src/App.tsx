@@ -7,6 +7,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { FileList, OpenedNotice, UploadButton, useDropUpload } from './files/FilesUI';
+import { RestoreMenuItem, RestoreNotice } from './storage/LinkWorkUI';
 import { AutosaveNotice } from './storage/notice';
 import { DiagramPane } from './diagram/DiagramPane';
 import { InstanceDiff } from './inspect/InstanceDiff';
@@ -118,6 +119,7 @@ function Toolbar() {
             >
               Restart Python
             </button>
+            <RestoreMenuItem onDone={() => setMenuOpen(false)} />
           </div>
         )}
       </div>
@@ -213,6 +215,7 @@ export function App() {
         <LinkBanner />
         <FileList />
         <OpenedNotice />
+        <RestoreNotice />
         <AutosaveNotice />
       </div>
       <main

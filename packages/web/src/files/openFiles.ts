@@ -10,15 +10,15 @@ import { checkCodeFile, isCodeFile, readCodeFile, type CodeResult } from './note
 
 /**
  * `name`: the file that last replaced the editor's code, until the student edits or runs.
- * `dropsOnReload`: that file when it was opened over link code, so it goes to the recovery slot
- * (CONTRACTS.md 10.14); it stays until dismissed or other code is loaded.
+ * `overLink`: that file when it was opened over link code, so it is saved apart from the reader's
+ * own code (CONTRACTS.md 10.14); it stays until dismissed or other code is loaded.
  */
-export const useOpened = create<{ name: string | null; dropsOnReload: string | null }>()(() => ({
+export const useOpened = create<{ name: string | null; overLink: string | null }>()(() => ({
   name: null,
-  dropsOnReload: null,
+  overLink: null,
 }));
 
-export const dismissOpened = (): void => useOpened.setState({ name: null, dropsOnReload: null });
+export const dismissOpened = (): void => useOpened.setState({ name: null, overLink: null });
 
 const refuseWhileRunning = (file: File): boolean => {
   if (!useStore.getState().running) return false;
@@ -50,7 +50,7 @@ async function openCode(file: File): Promise<void> {
   // The editor turns this into one transaction, so undo brings the old code back.
   before.setSource(r.code);
   const fromLink = before.origin === 'link' || before.origin === 'edited';
-  useOpened.setState({ name: file.name, dropsOnReload: fromLink ? file.name : null });
+  useOpened.setState({ name: file.name, overLink: fromLink ? file.name : null });
   document.querySelector<HTMLElement>('#pane-editor .cm-content')?.focus();
 }
 
@@ -69,11 +69,11 @@ export async function openFiles(list: File[]): Promise<void> {
 }
 
 useStore.subscribe((s, prev) => {
-  const { name, dropsOnReload } = useOpened.getState();
+  const { name, overLink } = useOpened.getState();
   // The undo hint is about the code as opened: an edit, an undo or a run makes it stale.
   if (name !== null && (s.source !== prev.source || s.runSeq !== prev.runSeq)) {
     useOpened.setState({ name: null });
   }
   // A link or "Back to my code" loads other code, and only those leave origin 'edited'.
-  if (dropsOnReload !== null && s.origin !== 'edited') useOpened.setState({ dropsOnReload: null });
+  if (overLink !== null && s.origin !== 'edited') useOpened.setState({ overLink: null });
 });
