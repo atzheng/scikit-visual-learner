@@ -486,6 +486,21 @@ button.primary:hover:not(:disabled) {
     border: 2px solid transparent;
     border-radius: 5px;
   }
+  :where(
+    .pane,
+    .md-stage,
+    .md-shelf-sec,
+    .inspect-panel,
+    .docs-body,
+    .doc-code,
+    .diagram-legend,
+    .out-error .msg,
+    .output,
+    .pv-scroll,
+    .cm-scroller
+  )::-webkit-scrollbar-corner {
+    background: transparent; /* else white where the two bars meet, also in dark */
+  }
 
   /* Firefox. Behind @supports: in Chrome these properties would switch the ::-webkit-scrollbar rules off. */
   @supports not selector(::-webkit-scrollbar) {
