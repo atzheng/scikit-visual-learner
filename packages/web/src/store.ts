@@ -38,7 +38,10 @@ export interface AppState {
   /** A click on a box: select it and move the step to its latest execution. */
   selectNode(id: string | null): void;
   expanded: Set<string>;
-  /** Draw every object as a box: no unnamed temporary is folded into a chip on its wire. */
+  /**
+   * Draw every object as a box: no unnamed temporary is folded into a chip on its wire. No control sets it
+   * (svl-9f6), so it stays false in the app.
+   */
   showAllObjects: boolean;
   setShowAllObjects(on: boolean): void;
   /** Ids (`GEdge.chip.node`) of folded temporaries the student expanded to boxes. */
