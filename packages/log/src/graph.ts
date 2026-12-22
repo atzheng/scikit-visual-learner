@@ -251,7 +251,7 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
 
   // ---- names (scope 0 bindings)
   const firstNameByKey = new Map<string, string>();
-  const keysByName = new Map<string, string[]>(); // name -> distinct values bound to it, in time order
+  const keysByName = new Map<string, Map<string, number>>(); // name -> distinct values bound to it, in time order
   {
     const scope0 = log.scopes.find((s) => s.id === 0);
     for (const [, name, token] of scope0?.bindings ?? []) {
@@ -259,8 +259,8 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
       const k = keyOf(token);
       if (!firstNameByKey.has(k)) firstNameByKey.set(k, name);
       const ks = keysByName.get(name);
-      if (!ks) keysByName.set(name, [k]);
-      else if (!ks.includes(k)) ks.push(k);
+      if (!ks) keysByName.set(name, new Map([[k, 0]]));
+      else if (!ks.has(k)) ks.set(k, ks.size);
     }
   }
   /**
@@ -271,7 +271,7 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
     const k = keyOf(t);
     const name = firstNameByKey.get(k);
     if (name === undefined) return null;
-    const idx = Math.min(keysByName.get(name)?.indexOf(k) ?? 0, 3);
+    const idx = Math.min(keysByName.get(name)?.get(k) ?? 0, 3);
     return name + ['', '′', '″', '‴'][idx];
   };
   const plainNameOf = (t: Token): string | null => firstNameByKey.get(keyOf(t)) ?? null;
@@ -298,7 +298,9 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
       e.outputs.forEach((t, k) => {
         if (!isObject(t)) return;
         const key = keyOf(t);
-        producedBy.set(key, [...(producedBy.get(key) ?? []), e]);
+        const made = producedBy.get(key);
+        if (made) made.push(e);
+        else producedBy.set(key, [e]);
         if (e.scope !== 0) return;
         const slot = `${e.merge_key}#${k}`;
         const set = slotObjs.get(slot) ?? new Set<string>();
@@ -357,6 +359,8 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
   const producers = new Map<Token, Ref>();
   const producerAt = new Map<Token, number>(); // event index of the producing event
   const nodeOrder: GNode[] = [];
+  // tokens of each box's versions, caught up on demand (versions are only appended until the sort)
+  const versionTokens = new Map<InstanceNode, { tokens: Set<Token>; read: number }>();
 
   const makeExecution = (
     e: Event,
@@ -661,7 +665,11 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
       if (!isObject(t)) continue;
       const inst = instByObj.get(keyOf(t));
       if (!inst) continue;
-      if (inst.node.versions.some((v) => v.token === t)) continue;
+      let seen = versionTokens.get(inst.node);
+      if (!seen) versionTokens.set(inst.node, (seen = { tokens: new Set(), read: 0 }));
+      const { versions } = inst.node;
+      while (seen.read < versions.length) seen.tokens.add(versions[seen.read++]!.token);
+      if (seen.tokens.has(t)) continue;
       inst.node.versions.push({ i: e.i, token: t, kind: 'store' });
     }
   }
@@ -801,6 +809,7 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
       else defsByName.set(d.name, [d]);
     }
   for (const info of calls.values()) {
+    let execByI: Map<number, Execution> | undefined;
     for (const e of info.events) {
       if (e.kind === 'method' || e.owner !== null) continue;
       const site = sites[e.site];
@@ -829,7 +838,8 @@ export function buildGraph(log: EventLog, opts: BuildOptions = {}): GraphModel {
         }
       }
       if (callee !== undefined) {
-        const ex = info.node.executions.find((x) => x.i === e.i);
+        execByI ??= new Map(info.node.executions.map((x) => [x.i, x]));
+        const ex = execByI.get(e.i);
         if (ex) ex.callee = callee;
       }
     }
