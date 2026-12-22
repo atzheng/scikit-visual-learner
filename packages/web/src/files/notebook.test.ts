@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_CODE_CHARS,
@@ -139,4 +140,26 @@ describe('neutraliseMagics', () => {
       ).toBe(true);
     },
   );
+});
+
+describe('%time in front of IPython syntax', () => {
+  it.each([
+    '%time !pip install x',
+    'r = %time !ls',
+    '%time %run a.py',
+    '%time df?',
+    'r = %time df?',
+    'r = %time %time f()',
+    'if x:\n    %time !ls',
+    'if x:\n    r = %time %pwd',
+    '%timeit !ls',
+  ])('gives valid Python for %j', (src) => {
+    const out = neutraliseMagics(src);
+    const parse = () =>
+      execFileSync('python3', ['-I', '-c', 'import ast, sys; ast.parse(sys.stdin.read())'], {
+        input: out,
+        stdio: ['pipe', 'ignore', 'pipe'],
+      });
+    expect(parse, out).not.toThrow();
+  });
 });

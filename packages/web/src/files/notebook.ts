@@ -177,7 +177,10 @@ function magicLines(lines: readonly string[]): string[] {
     const timed = isMagic ? TIME_MAGIC.exec(rest) : null;
     if (timed && isComplete(timed[1]!)) {
       const target = assigned ? `${assigned[2]} = ` : '';
-      return [`${indent}${target}${timed[1]}  # was %time`];
+      // The statement may itself be a magic, a shell line or a help request.
+      const statement = `${indent}${target}${timed[1]}`;
+      const clean = neutraliseMagics(statement);
+      return clean === statement ? [`${statement}  # was %time`] : clean.split('\n');
     }
   }
   // Unpacking an empty value would raise, so `a, b = !cmd` is only commented out.

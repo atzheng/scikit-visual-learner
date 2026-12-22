@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DATASETS } from '../course';
 import './files.css';
 import { useFiles } from './filesStore';
-import { openFiles, useOpened } from './openFiles';
+import { dismissOpened, openFiles, useOpened } from './openFiles';
 
 /** Toolbar button that opens the file picker: code goes to the editor, CSVs to the data files. */
 export function UploadButton() {
@@ -64,16 +64,16 @@ export function useDropUpload(): void {
   }, []);
 }
 
-/** Says which file replaced the code and how to get the old code back. */
+/** Says which file replaced the code, how to get the old code back and what a reload keeps. */
 export function OpenedNotice() {
-  const { name, fromLink } = useOpened();
-  const text = name
-    ? `Opened ${name}. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.${
-        fromLink
-          ? ' This page came from a link, so a reload shows your earlier code, not this file.'
-          : ''
-      }`
-    : '';
+  const { name, dropsOnReload } = useOpened();
+  const text = [
+    name && `Opened ${name}. Undo (Ctrl+Z, or Cmd+Z on a Mac) brings the previous code back.`,
+    dropsOnReload &&
+      `This page came from a link, so a reload drops ${dropsOnReload} and your changes to it.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
   // The live region is mounted empty and filled a moment later, so screen readers announce it.
   const [shown, setShown] = useState('');
   useEffect(() => {
@@ -82,13 +82,13 @@ export function OpenedNotice() {
     return () => window.clearTimeout(t);
   }, [text]);
   return (
-    <div className={name ? 'banner' : 'banner-hidden'} data-testid="opened-notice">
+    <div className={text ? 'banner' : 'banner-hidden'} data-testid="opened-notice">
       <span aria-hidden="true">ⓘ</span>
       <span className="banner-text" role="status">
         {shown}
       </span>
-      {name && (
-        <button type="button" onClick={() => useOpened.setState({ name: null })}>
+      {text && (
+        <button type="button" onClick={dismissOpened}>
           Dismiss
         </button>
       )}
