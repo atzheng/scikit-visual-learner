@@ -139,10 +139,18 @@ export function createAutosaver(opts: {
     if (!s) return;
     const linkSource = s.doc.kind === 'link' ? s.doc.linkSource : null;
     const a = autosaveAction({ ...s, starter: opts.starter, linkSource });
-    if (a === 'save') wrote(writeAutosave(opts.kv, s.source));
-    else if (a === 'save-link' && s.doc.kind === 'link' && opts.saveLink) {
-      wrote(opts.saveLink(s.doc, s.source));
-    } else if (a === 'clear') clearAutosave(opts.kv);
+    if (a === 'save-link') {
+      if (s.doc.kind === 'link' && opts.saveLink) wrote(opts.saveLink(s.doc, s.source));
+      return;
+    }
+    if (a === 'skip' || (s.doc.kind === 'own' && s.source === s.doc.stored)) return;
+    if (a === 'clear') clearAutosave(opts.kv);
+    else {
+      const ok = writeAutosave(opts.kv, s.source);
+      wrote(ok);
+      if (!ok) return;
+    }
+    if (s.doc.kind === 'own') s.doc.stored = s.source;
   };
   return {
     schedule() {

@@ -21,6 +21,11 @@ export interface OwnDoc {
   readonly origin: 'starter' | 'autosave';
   /** The text as loaded, to tell whether there is unsaved work. */
   readonly loaded: string;
+  /**
+   * The text this document last took from the autosave slot or wrote there. It is not written again,
+   * so coming back to it by undo or redo leaves what another tab has saved since.
+   */
+  stored: string;
 }
 
 export interface LinkDoc {
@@ -43,6 +48,7 @@ export const ownDoc = (origin: OwnDoc['origin'], loaded: string): OwnDoc => ({
   kind: 'own',
   origin,
   loaded,
+  stored: loaded,
 });
 
 let count = 0;

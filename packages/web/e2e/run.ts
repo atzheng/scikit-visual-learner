@@ -1031,6 +1031,38 @@ async function main(): Promise<void> {
       await c.close();
     });
 
+    await step('undo in a link tab leaves the own code another tab saved', async () => {
+      const body = JSON.stringify({ v: 1, code: 'e2e_tabs_link = 1\n' });
+      const hash = `#c=${deflateRawSync(body).toString('base64url')}`;
+      // With own code already saved when the link tab opens, and without.
+      for (const first of ['e2e_v1 = 1', null]) {
+        const c = await newContext();
+        const a = await c.newPage();
+        await a.goto(`${base}/?debug`);
+        await a.locator('.cm-content').waitFor();
+        const saved = (text: string) =>
+          a.waitForFunction((t) => localStorage.getItem('machines.source.v1') === t, text);
+        if (first) {
+          await setSource(a, first);
+          await saved(first);
+        }
+        const b = await c.newPage();
+        await b.goto(`${base}/?debug${hash}`);
+        await b.getByRole('button', { name: 'Back to my code' }).waitFor({ timeout: 15000 });
+        await setSource(a, 'e2e_v2 = 2');
+        await saved('e2e_v2 = 2');
+        await b.locator('.cm-content').focus();
+        await b.keyboard.press('ControlOrMeta+z');
+        await b
+          .getByRole('button', { name: 'Back to my code' })
+          .waitFor({ state: 'hidden', timeout: 5000 });
+        await b.reload(); // anything pending is saved on the way out
+        await b.locator('.cm-content').waitFor();
+        await saved('e2e_v2 = 2');
+        await c.close();
+      }
+    });
+
     await ctx.close();
 
     await step('edge_mpl.py: matplotlib progress and a figure', async () => {

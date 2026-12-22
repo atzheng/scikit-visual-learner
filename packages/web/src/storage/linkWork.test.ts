@@ -402,6 +402,53 @@ describe('undo and redo across a switch (svl-gjp)', () => {
   });
 });
 
+describe('two tabs on the own slot (svl-gjp)', () => {
+  const otherTabWrites = (text: string): void => void data.set(AUTOSAVE_KEY, text);
+
+  it('undo of a link load writes nothing over what the other tab saved', async () => {
+    freshProfile();
+    await openLink('the link');
+    otherTabWrites('own_v2');
+    undone();
+    expect([source(), own()]).toEqual(['mine', 'own_v2']);
+    redone();
+    undone();
+    expect(own()).toBe('own_v2');
+  });
+
+  it('nor does it clear the slot when this tab had no own code yet', async () => {
+    freshProfile();
+    data.delete(AUTOSAVE_KEY);
+    reload();
+    await openLink('the link');
+    otherTabWrites('own_v2');
+    undone();
+    expect([source(), own()]).toEqual([STARTER_EXAMPLE, 'own_v2']);
+  });
+
+  it('nor does undo past "Back to my code", which loaded a newer text', async () => {
+    freshProfile();
+    await openLink('the link');
+    otherTabWrites('own_v2');
+    back();
+    undone();
+    undone();
+    expect([source(), own()]).toEqual(['mine', 'own_v2']);
+    redone();
+    redone();
+    expect([source(), own()]).toEqual(['own_v2', 'own_v2']);
+  });
+
+  it('undo of this tab’s typing back to the loaded text still saves it', () => {
+    freshProfile();
+    edit('mine, typed');
+    undone();
+    expect(own()).toBe('mine');
+    redone();
+    expect(own()).toBe('mine, typed');
+  });
+});
+
 describe('the page', () => {
   it('restore, type, undo keeps the other work', async () => {
     freshProfile();
@@ -529,6 +576,8 @@ describe('random sequences', () => {
       last: string | null;
       linkSource: string | null;
       touched: boolean;
+      /** Own code: the text last loaded from or written to the slot. */
+      stored: string | null;
     }
     type Step = { text: string; id: Id };
     const done: Record<string, number> = {};
@@ -548,9 +597,11 @@ describe('random sequences', () => {
         last: null,
         linkSource: null,
         touched: true,
+        stored: null,
         ...p,
       });
-      let now: Step = { text: 'mine', id: newId({ own: true }) };
+      const ownId = (text: string): Id => newId({ own: true, stored: text });
+      let now: Step = { text: 'mine', id: ownId('mine') };
       let undos: Step[] = [];
       let redos: Step[] = [];
       let known: Id[] = [];
@@ -580,8 +631,16 @@ describe('random sequences', () => {
         pending = null;
         if (!p) return;
         const { own: isOwn, touched, linkSource } = p.id;
-        if (isOwn) ownSlot = p.text === STARTER_EXAMPLE ? undefined : p.text;
-        else if (touched && p.text !== STARTER_EXAMPLE && p.text !== linkSource && p.text.trim()) {
+        if (isOwn) {
+          if (p.text === p.id.stored) return;
+          ownSlot = p.text === STARTER_EXAMPLE ? undefined : p.text;
+          p.id.stored = p.text;
+        } else if (
+          touched &&
+          p.text !== STARTER_EXAMPLE &&
+          p.text !== linkSource &&
+          p.text.trim()
+        ) {
           record(p.id, p.text);
           if (!known.includes(p.id)) known.push(p.id);
         }
@@ -610,7 +669,7 @@ describe('random sequences', () => {
         const actions = [
           ...['link', 'link', 'type', 'type', 'type', 'paste', 'revert', 'run', 'wait', 'wait'],
           ...['undo', 'undo', 'undo', 'undo', 'redo', 'redo', 'restore', 'restore', 'file', 'back'],
-          ...['reload', 'tab2 type', 'tab2 restore'],
+          ...['reload', 'tab2 type', 'tab2 restore', 'tab2 own'],
         ];
         const action = actions[rand(actions.length)]!;
         log.push(action);
@@ -646,9 +705,17 @@ describe('random sequences', () => {
           const s = from.pop();
           expect(action === 'undo' ? undoStep() : redoStep(), where).toBe(s !== undefined);
           if (!s) continue;
-          if (s.id !== now.id) crossings++;
+          const crossed = s.id !== now.id;
+          // with nothing left to save, crossing a switch must leave the own slot as it is
+          const slot = crossed && !pending ? own() : null;
+          if (crossed) crossings++;
           to.push(now);
           hold(s);
+          if (slot !== null) {
+            pagehide();
+            flush();
+            expect(own(), where).toBe(slot);
+          }
         } else if (action === 'restore') {
           pagehide();
           flush();
@@ -673,14 +740,20 @@ describe('random sequences', () => {
           pagehide();
           flush();
           backToMyCode();
-          step({ text: ownSlot ?? STARTER_EXAMPLE, id: newId({ own: true }) });
+          const text = ownSlot ?? STARTER_EXAMPLE;
+          step({ text, id: ownId(text) });
         } else if (action === 'reload') {
           flush();
           reload();
-          now = { text: ownSlot ?? STARTER_EXAMPLE, id: newId({ own: true }) };
+          const text = ownSlot ?? STARTER_EXAMPLE;
+          now = { text, id: ownId(text) };
           undos = [];
           redos = [];
           known = [];
+        } else if (action === 'tab2 own') {
+          ownSlot = `tab2 own ${++next}`;
+          data.set(AUTOSAVE_KEY, ownSlot);
+          ownTexts.add(ownSlot);
         } else {
           const list = readList(kv);
           if (action === 'tab2 restore') {
@@ -718,7 +791,17 @@ describe('random sequences', () => {
       for (const w of works) expect([tab2text, ...texts()], where).toContain(w.text);
     }
     // the sequences did get to all of it
-    for (const a of ['link', 'undo', 'redo', 'restore', 'file', 'back', 'reload', 'tab2 restore']) {
+    for (const a of [
+      'link',
+      'undo',
+      'redo',
+      'restore',
+      'file',
+      'back',
+      'reload',
+      'tab2 restore',
+      'tab2 own',
+    ]) {
       expect(done[a], a).toBeGreaterThan(100);
     }
     expect(crossings).toBeGreaterThan(500);
