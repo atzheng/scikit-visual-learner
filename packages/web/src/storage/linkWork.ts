@@ -102,7 +102,7 @@ export const noticeKey = (work: LinkWork, risk: boolean): string =>
 
 /** Hides the notice; nothing is deleted. */
 export function dismissLinkWork(): void {
-  const { slots, mine, restored, dismissed } = useLinkWork.getState();
+  const { slots, mine, dismissed } = useLinkWork.getState();
   const { source, origin } = useStore.getState();
   const work = offerOf(slots, source, mine);
   const next = work
