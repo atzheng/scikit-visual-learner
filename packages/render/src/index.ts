@@ -19,10 +19,17 @@ export {
   M as LAYOUT_METRICS,
 } from './layout';
 export type { Laid, LaidLabel, LaidNode, LaidPort, LayoutOptions, Measure } from './layout';
+export { modulesIn } from './modules';
 export { mount } from './mount';
 export type { DiagramController, MountOptions } from './mount';
 export type { MethodDocTarget, MethodEntry, PortView } from './svg';
-export { createLegend, createLegendList, LEGEND_ITEMS, TWO_PANE_LEGEND_ITEMS } from './legend';
+export {
+  createLegend,
+  createLegendList,
+  createModuleLegend,
+  LEGEND_ITEMS,
+  TWO_PANE_LEGEND_ITEMS,
+} from './legend';
 export {
   attrRowsFor,
   edgeLabelsFor,

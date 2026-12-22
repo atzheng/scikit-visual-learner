@@ -1,4 +1,4 @@
-import { createLegendList, type LEGEND_ITEMS } from '@machines/render';
+import { createLegendList, createModuleLegend, type LEGEND_ITEMS } from '@machines/render';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const LEGEND_KEY = 'machines.legendOpen';
@@ -28,15 +28,23 @@ export function useLegendOpen(): [boolean, (open: boolean) => void] {
 }
 
 /** The legend list, built by the renderer package and kept in the DOM while open. */
-export function LegendPanel({ items }: { items?: typeof LEGEND_ITEMS }) {
+export function LegendPanel({
+  items,
+  modules,
+}: {
+  items?: typeof LEGEND_ITEMS;
+  /** svl-17h: the module tags of the run, shown in one row under the list. */
+  modules?: readonly string[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const host = ref.current;
     if (!host) return;
     const list = createLegendList(document, items);
     host.append(list);
+    if (modules?.length) list.prepend(createModuleLegend(document, modules));
     return () => list.remove();
-  }, [items]);
+  }, [items, modules]);
   return (
     <div
       ref={ref}

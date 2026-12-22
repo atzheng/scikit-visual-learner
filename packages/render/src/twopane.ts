@@ -31,6 +31,7 @@ import { FLOW, layoutFlow } from './flow';
 import type { FlowLink, FlowNode } from './flow';
 import { layout, typeText } from './layout';
 import type { Laid, LaidNode, Measure } from './layout';
+import { nodePackages, tagChip } from './modules';
 import { mount } from './mount';
 import type { DiagramController, MountOptions } from './mount';
 import {
@@ -1147,6 +1148,7 @@ export async function mountTwoPane(
 
   const shelfW = Math.max(0, ...entries.map((e) => visualSize(e.node).w + CARD_PAD.l + CARD_PAD.r));
 
+  const packages = nodePackages(model, log);
   const root = el(doc, 'div', 'md-twopane');
   const stageSec = el(doc, 'section', 'md-stage');
   stageSec.setAttribute('aria-label', 'Current line');
@@ -1173,6 +1175,7 @@ export async function mountTwoPane(
   host.append(root);
 
   const mountOpts: MountOptions = {
+    packages,
     onSelectNode: (id) => opts.onSelectNode?.(id),
     onHoverEdge: () => undefined,
     onClickEdge: () => undefined,
@@ -1376,6 +1379,7 @@ export async function mountTwoPane(
       el(doc, 'span', '', label),
     );
     c.setAttribute('aria-label', `temporary ${label}, not named`);
+    tagChip(c, p, log);
     return c;
   };
   const chipLabel = (p: StageParticipant): string =>
