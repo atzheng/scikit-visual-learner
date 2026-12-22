@@ -807,7 +807,9 @@ describe('limits, determinism, stability', () => {
     const sizes = [1250, 5000, 20000];
     const logs = sizes.map(chain);
     const best = sizes.map(() => Infinity);
-    for (let run = 0; run < 5; run++)
+    const start = performance.now();
+    // best of 5; a slow builder gets fewer runs (at least 2), so that it fails in a few seconds
+    for (let run = 0; run < 5 && (run < 2 || performance.now() - start < 2000); run++)
       logs.forEach((log, k) => (best[k] = Math.min(best[k]!, time(log))));
     const [small, budget, large] = best as [number, number, number];
     expect(budget).toBeLessThan(200);
