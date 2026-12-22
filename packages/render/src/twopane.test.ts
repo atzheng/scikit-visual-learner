@@ -1815,11 +1815,11 @@ describe('the box under the editor cursor (svl-sft)', () => {
     const fit = model.nodes.find((n) => n.kind === 'call' && /fit$/.test(n.name))!;
     const inst = model.nodes.find((n) => n.kind === 'instance')!;
     for (const id of [fit.id, inst.id]) {
-      tp.hover(id);
+      tp!.hover(id);
       let marked = 0;
       for (let s = 0; s <= model.steps.length; s++) {
-        tp.setStep(s);
-        expect(tp.step).toBe(s);
+        tp!.setStep(s);
+        expect(tp!.step).toBe(s);
         for (const g of host.querySelectorAll('.md-node.md-hover')) {
           expect(g.getAttribute('data-node')).toBe(id);
           expect(g.closest('[hidden], .md-hidden')).toBeNull();
@@ -1828,17 +1828,17 @@ describe('the box under the editor cursor (svl-sft)', () => {
       }
       expect(marked, id).toBeGreaterThan(0);
     }
-    tp.setStep(0); // before the first step nothing is drawn
+    tp!.setStep(0); // before the first step nothing is drawn
     expect(hovered(host)).toEqual([]);
-    tp.setStep(model.steps.length);
+    tp!.setStep(model.steps.length);
     const focused = document.activeElement;
-    tp.hover(fit.id);
+    tp!.hover(fit.id);
     expect(hovered(host)).toContain(fit.id);
     expect(hovered(host)).not.toContain(inst.id);
     expect(document.activeElement).toBe(focused);
-    tp.hover(null);
+    tp!.hover(null);
     expect(hovered(host)).toEqual([]);
-    tp.hover('no-such-node');
+    tp!.hover('no-such-node');
     expect(hovered(host)).toEqual([]);
     expect(log.events.length).toBeGreaterThan(0);
   });
