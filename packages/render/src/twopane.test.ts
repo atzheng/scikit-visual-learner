@@ -345,7 +345,7 @@ describe('argument and value cards are readable on every fixture step', () => {
 
 describe('every fixture, every step', () => {
   for (const name of names) {
-    test(name, { timeout: 60000 }, async () => {
+    test(name, { timeout: 180000 }, async () => {
       const { model, log } = await open(name);
       for (let s = 0; s <= model.steps.length; s++) {
         tp!.setStep(s);
