@@ -37,6 +37,7 @@ from .static import (
     exact_str,
     instance_dict,
     parameters_of,
+    read_from_type_alone,
     real_subclass,
     static_attr,
     type_name,
@@ -363,19 +364,26 @@ class Recorder:
         ):
             owner_key = held = type(fn.__self__)
             sub = fn.__name__
-        elif t is types.MethodWrapperType:  # a new object at each access
-            return self._decide(fn)
+        elif t is types.MethodWrapperType:  # `x.__len__`: a new object at each access
+            s = fn.__self__
+            if issubclass(type(s), (type, types.ModuleType)):
+                return self._decide(fn)
+            owner_key, held = fn.__objclass__, type(s)
+            sub = (fn.__name__, id(held))
         else:
             owner_key = fn
-        oid = id(owner_key)
-        entry = self._plans.get(oid)
-        if entry is None or entry[0]() is not owner_key:
-            try:
-                ref = weakref.ref(owner_key, lambda _, k=oid, p=self._plans: p.pop(k, None))
-            except TypeError:  # not weakly referenceable: bounded strong cache
+        slot = self._slot(owner_key)
+        if slot is None:  # not weakly referenceable
+            kind = type(owner_key)
+            if not written_by_student(kind):
                 return self._plan_strong(fn, owner_key, sub, held)
-            entry = self._plans[oid] = (ref, {})
-        slot = entry[1]
+            # a student's object is never held (that would delay its `__del__`): where only its
+            # class decides, the class keys the plan; otherwise it is decided at every call
+            if owner_key is not fn or not read_from_type_alone(kind):
+                return self._decide(fn)
+            slot, sub, held = self._slot(kind), "instance", kind
+            if slot is None:
+                return self._decide(fn)
         found = slot.get(sub)
         if found is not None and (found[0] is None or found[0]() is held):
             return found[1]
@@ -383,9 +391,20 @@ class Recorder:
         slot[sub] = (None if held is None else weakref.ref(held), plan)
         return plan
 
+    def _slot(self, owner: Any) -> dict[Any, tuple[Any, _Plan | None]] | None:
+        """The plans cached under `owner`, or None if it cannot be weakly referenced."""
+        oid = id(owner)
+        entry = self._plans.get(oid)
+        if entry is None or entry[0]() is not owner:
+            try:
+                ref = weakref.ref(owner, lambda _, k=oid, p=self._plans: p.pop(k, None))
+            except TypeError:
+                return None
+            entry = self._plans[oid] = (ref, {})
+        return entry[1]
+
     def _plan_strong(self, fn: Any, owner_key: Any, sub: Any, held: Any) -> _Plan | None:
-        if written_by_student(type(owner_key)):
-            return self._decide(fn)  # holding a student's object would delay its `__del__`
+        """A bounded strong cache, for library objects that take no weak reference."""
         key = (id(owner_key), sub)
         found = self._strong.get(key)
         if found is not None and found[0] is owner_key and found[1] is held:

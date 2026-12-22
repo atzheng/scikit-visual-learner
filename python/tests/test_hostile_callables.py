@@ -480,6 +480,29 @@ print(g(), h())
 )
 
 
+PROGRAMS["singledispatchmethod"] = """
+class F(Noisy):
+    def __get__(self, obj, cls=None):
+        return self
+    def __call__(self, *a):
+        return 1
+
+class K:
+    m = functools.singledispatchmethod(F())
+
+    @functools.singledispatchmethod
+    def n(self, a):
+        return a
+
+# never passed on as values: their reprs would be previews, which run `__getattr__` on purpose
+print(K().n(1), K.n(K(), 2), K().m(3), K.m(4))
+
+class C:
+    def __call__(self, x=0):
+        return x
+"""
+
+
 def source(name: str) -> str:
     return HEAD + PROP + PROGRAMS[name] + USE
 
@@ -626,6 +649,18 @@ def single(v, w=1): pass
 class Callee:
     def __call__(self, p, q=1): pass
 
+class AsInit: __init__ = Init
+class AsStatic: __init__ = staticmethod(plain)
+class AsClassmethod: __init__ = classmethod(plain)
+class AsPartial: __init__ = functools.partial(plain, 1)
+class AsObject: __init__ = Callee()
+class AsNew: __new__ = Init
+class AsNewClassmethod: __new__ = classmethod(plain)
+class CallClass(type): __call__ = Init
+class ByCallClass(metaclass=CallClass): pass
+class CallStatic(type): __call__ = staticmethod(plain)
+class ByCallStatic(metaclass=CallStatic): pass
+
 OBJECTS = [
     plain, annotated, wrapper, lambda x, y: x, Point, Pair, Row, Colour, Empty, Oops, Words,
     Mapping, Init, Child, Init(1).method, Init.static, Init.make, Init(1).part, Init.part, New,
@@ -633,6 +668,8 @@ OBJECTS = [
     Mean().set_params, Tweaked, Tweaked().fit, cached, single, functools.partial(plain, 0, e=1),
     functools.partial(Init, b=2), Words().append, Mapping().get, Mapping.fromkeys, Words().sort,
     Oops().add_note, Empty().__str__, list[int], dict[str, int],
+    AsInit, AsStatic, AsClassmethod, AsPartial, AsObject, AsNew, AsNewClassmethod, ByCallClass,
+    ByCallStatic,
 ]
 """
 
@@ -653,3 +690,37 @@ def test_ordinary_student_code_keeps_the_labels_inspect_gives() -> None:
         if parameters_of(obj) != want:
             wrong.append((obj, want, parameters_of(obj)))
     assert wrong == []
+
+
+def test_method_wrappers_and_slotted_callables_are_decided_once() -> None:
+    import gc
+    import weakref
+
+    class Slotted:
+        __slots__ = ()
+        __module__ = "__main__"  # a student's
+
+        def __call__(self) -> None: ...
+
+    class Holder:
+        __slots__ = ("__wrapped__",)
+        __module__ = "__main__"  # a student's
+
+        def __call__(self) -> None: ...
+
+    rec = Recorder([], {})
+    decided: list[Any] = []
+    decide = rec._decide
+    rec._decide = lambda fn: decided.append(fn) or decide(fn)  # type: ignore[method-assign]
+    for _ in range(3):
+        rec._plan([1].__len__)
+        rec._plan(Slotted())
+    assert len(decided) == 2
+    for _ in range(3):
+        rec._plan(Holder())  # a slot may make one instance differ from the next
+    assert len(decided) == 5
+    ref = weakref.ref(Slotted)
+    decided.clear()
+    del Slotted
+    gc.collect()
+    assert ref() is None  # neither cache holds the class or an instance

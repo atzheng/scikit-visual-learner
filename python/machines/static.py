@@ -30,6 +30,7 @@ __all__ = [
     "real_subclass",
     "renames_instances",
     "parameters_of",
+    "read_from_type_alone",
     "static_attr",
     "type_name",
     "type_qualname",
@@ -41,6 +42,16 @@ MISSING: Any = object()
 _TYPE = type.__dict__
 _C_DESCRIPTORS = (types.GetSetDescriptorType, types.MemberDescriptorType)
 # hooks of a metaclass that looking anything up on its classes may run
+_SINGLE_METHOD: Any = getattr(functools, "_singledispatchmethod_get", None)  # private
+_DECIDING = (
+    "__code__",
+    "__wrapped__",
+    "__module__",
+    "__name__",
+    "__qualname__",
+    "__signature__",
+    "__partialmethod__",
+)
 _META_HOOKS = (
     "__getattr__",
     "__getattribute__",
@@ -150,6 +161,27 @@ def _builtin_qualname(fn: types.BuiltinFunctionType) -> str:
     return f"{type_qualname(cls)}.{fn.__name__}"
 
 
+def _single_method_attr(obj: Any, name: str) -> Any:
+    """A bound `singledispatchmethod`. It answers these through a property and a `__getattr__`,
+    both of which hand on to the student's function, so that function is read in their place."""
+    attrs = instance_dict(obj) or {}
+    if name not in ("__wrapped__", "__name__", "__qualname__"):
+        return attrs.get(name, MISSING)
+    func = static_attr(attrs.get("_unbound", MISSING), "func")
+    return func if name == "__wrapped__" else static_attr(func, name)
+
+
+def read_from_type_alone(t: type) -> bool:
+    """Can nothing the recorder reads of a `t` instance differ from one instance to another?"""
+    for klass in mro_of(t):
+        ns = namespace_of(klass)
+        if issubclass(type(ns.get("__dict__")), _C_DESCRIPTORS):
+            return False
+        if any(issubclass(type(ns.get(n)), _C_DESCRIPTORS) for n in _DECIDING):
+            return False  # a slot
+    return True
+
+
 def static_attr(obj: Any, name: str) -> Any:
     """What `obj.name` holds, or MISSING when reading it would take running code to find out."""
     t = type(obj)
@@ -162,6 +194,8 @@ def static_attr(obj: Any, name: str) -> Any:
         return getattr(obj, name, MISSING)
     if t is types.GenericAlias:
         return static_attr(obj.__origin__, name)
+    if t is _SINGLE_METHOD:
+        return _single_method_attr(obj, name)
     if issubclass(t, type):
         if name == "__name__":
             return type_name(obj)
@@ -434,6 +468,21 @@ def _meta_signature(meta: type, cls: type) -> inspect.Signature | None:
     return None
 
 
+def _bound_entry(raw: Any, depth: int) -> Parameters | None:
+    """The parameters `inspect` gives a class's `__init__` or metaclass's `__call__` entry:
+    it binds the entry first, which drops a parameter only where the entry binds."""
+    kind = type(raw)
+    wrapper = kind is staticmethod or kind is classmethod
+    params = _parameters(raw.__func__ if wrapper else raw, depth + 1)
+    if kind is types.FunctionType or kind is classmethod:
+        return _drop_first(params)
+    if issubclass(kind, (functools.partial, functools.partialmethod)):
+        return _drop_first(params)  # both bind (`partial` does since 3.14)
+    if kind is staticmethod or _class_attr(kind, "__get__") is MISSING:
+        return params  # a class or another callable object: it stays as it is
+    return None
+
+
 def _class_parameters(cls: type, depth: int) -> Parameters | None:
     if _library_class(cls):
         return _inspected(cls)
@@ -457,19 +506,21 @@ def _class_parameters(cls: type, depth: int) -> Parameters | None:
             break
     for klass in mro_of(meta):
         if klass is not type and klass is not object and "__call__" in namespace_of(klass):
-            call = _defined(namespace_of(klass)["__call__"])
-            if call is None:
+            call = namespace_of(klass)["__call__"]
+            if _defined(call) is None:
                 break
-            return _drop_first(_parameters(call, depth + 1))
+            return _bound_entry(call, depth)
 
-    new, init = _defined(_class_attr(cls, "__new__")), _defined(_class_attr(cls, "__init__"))
+    raw_new, raw_init = _class_attr(cls, "__new__"), _class_attr(cls, "__init__")
+    new, init = _defined(raw_new), _defined(raw_init)
     for klass in mro_of(cls):
         ns = namespace_of(klass)
         if new is not None and "__new__" in ns:
-            return _drop_first(_parameters(new, depth + 1))
+            # `inspect` drops the class parameter itself, after a `classmethod` has bound one
+            params = _drop_first(_parameters(new, depth + 1))
+            return _drop_first(params) if type(raw_new) is classmethod else params
         if init is not None and "__init__" in ns:
-            # a `partialmethod` here takes `self` as an unbound one does
-            return _drop_first(_parameters(init, depth + 1))
+            return _bound_entry(raw_init, depth)
 
     for klass in mro_of(cls)[:-1]:
         # a student's `__text_signature__` comes from a docstring and would be evaluated
