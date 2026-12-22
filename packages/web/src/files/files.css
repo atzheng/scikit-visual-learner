@@ -21,3 +21,32 @@
 .files p {
   margin: 2px 0;
 }
+
+/* A file is being dragged over the page (files/fileDrop.ts). Never takes the pointer. */
+html[data-file-drag]::after {
+  content: 'Drop a .py, .ipynb or .csv file';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  font-family: var(--font); /* html does not set it, only body */
+  pointer-events: none;
+  border: 4px dashed var(--accent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-file-drag]::after {
+    animation: file-drag-in 150ms ease-out;
+  }
+}
+
+@keyframes file-drag-in {
+  from {
+    opacity: 0;
+  }
+}
