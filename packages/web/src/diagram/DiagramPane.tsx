@@ -75,7 +75,17 @@ function LegendPanel() {
     host.append(list);
     return () => list.remove();
   }, []);
-  return <div ref={ref} className="md-legend diagram-legend" id="diagram-legend" />;
+  return (
+    <div
+      ref={ref}
+      className="md-legend diagram-legend"
+      id="diagram-legend"
+      // it scrolls and has nothing to focus inside
+      tabIndex={0}
+      role="group"
+      aria-label="Legend"
+    />
+  );
 }
 
 /** At most one layout per this long while a run streams (SPEC "Layout"). */
