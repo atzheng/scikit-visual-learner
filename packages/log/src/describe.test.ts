@@ -166,12 +166,57 @@ describe('describeStep, hand-built', () => {
     });
     b.ev(b.site('noop()'), 'function', 'noop');
     const log = b.log();
-    expect(say(log, 1)).toBe('Called load("a.csv"). It created a new DataFrame (3 × 2), df.');
+    expect(say(log, 1)).toBe(
+      'Called load("a.csv"). It created a new DataFrame (3 × 2). We named it df.',
+    );
     expect(say(log, 2)).toBe(
-      'Called split(df). It returned 2 objects: a (DataFrame, 2 × 2), a Series of int64 (2).',
+      'Called split(df). It returned 2 objects: a DataFrame (2 × 2), a Series of int64 (2). We named the first one a.',
     );
     expect(say(log, 3)).toBe('Called total(df). It returned an int (7).');
     expect(say(log, 4)).toBe('Called noop().');
+  });
+
+  it('names: several outputs, partly named, more than listed, one object with two names', () => {
+    const b = new B();
+    const outs = (k: number, n: number): string[] =>
+      Array.from({ length: n }, (_, j) => b.val(`v${k + j}.0`, 'Thing'));
+    const call = (text: string, outputs: string[], names: [string, number][]): void => {
+      b.ev(b.site(text), 'function', 'f', { outputs });
+      for (const [name, j] of names) b.bind(name, outputs[j]!);
+    };
+    call('a()', outs(0, 2), [
+      ['p', 0],
+      ['q', 1],
+    ]);
+    call('b()', outs(10, 3), [
+      ['r', 0],
+      ['s', 2],
+    ]);
+    call(
+      'c()',
+      outs(20, 6),
+      ['g', 'h', 'i', 'j', 'k', 'l'].map((n, j): [string, number] => [n, j]),
+    );
+    // x = y = d()
+    call('d()', outs(30, 1), [
+      ['x', 0],
+      ['y', 0],
+    ]);
+    const log = b.log();
+    expect(say(log, 1)).toBe(
+      'Called a(). It returned 2 objects: a Thing, a Thing. We named them p, q.',
+    );
+    expect(say(log, 2)).toBe(
+      'Called b(). It returned 3 objects: a Thing, a Thing, a Thing. We named the first one r and the third one s.',
+    );
+    expect(say(log, 3)).toBe(
+      'Called c(). It returned 6 objects: a Thing, a Thing, a Thing, a Thing, and 2 more. We named them g, h, i, j, and 2 more.',
+    );
+    expect(say(log, 4)).toBe('Called d(). It created a new Thing object. We named it x.');
+    const g = buildGraph(log);
+    expect(describeStep(g, log, 1).filter((x) => x.kind === 'code')).toEqual(
+      ['a()', 'p', 'q'].map((text) => ({ kind: 'code', text })),
+    );
   });
 
   it('does not say "created" for an object that already existed, nor name a later binding', () => {
@@ -329,7 +374,7 @@ describe('describeStep, hand-built', () => {
     });
     const log = b.log();
     expect(say(log, 1)).toBe('Called mk(). It created a new list (3 items).');
-    expect(say(log, 2)).toBe('Computed a dict (2 items), named models.');
+    expect(say(log, 2)).toBe('Computed a dict (2 items). We named it models.');
     expect(say(log, 3)).toBe('Called shape(a). It returned a tuple, (3,).');
   });
 
@@ -348,7 +393,7 @@ describe('describeStep, hand-built', () => {
       outputs: [b.val('v0.0', 'Series', { shape: [95], dtype: 'bool' })],
     });
     b.bind('mask', 'v0.0');
-    expect(say(b.log(), 1)).toBe('Computed df["p"] > 1, a Series of bool (95), named mask.');
+    expect(say(b.log(), 1)).toBe('Computed df["p"] > 1, a Series of bool (95). We named it mask.');
   });
 
   it('errors: raised, handled, and a stopped run', () => {

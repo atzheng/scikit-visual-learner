@@ -3,6 +3,6 @@
 2 (event 1): Imported LinearRegression from sklearn.linear_model.
 3 (event 2): Defined function load(path).
 4 (event 3): Defined class Pipeline with methods run.
-5 (event 4): Called your function load("listings.csv"). It returned 2 objects: X (DataFrame, 471 × 3), y (Series of float64, 471).
-6 (event 5): Called Pipeline(). It created a new Pipeline object, pipe.
+5 (event 4): Called your function load("listings.csv"). It returned 2 objects: a DataFrame (471 × 3), a Series of float64 (471). We named them X, y.
+6 (event 5): Called Pipeline(). It created a new Pipeline object. We named it pipe.
 7 (event 6): Called pipe.run(X, y). It returned a float (0.3703319032141523).

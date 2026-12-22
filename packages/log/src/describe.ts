@@ -86,14 +86,6 @@ function describeValue(tok: Token, log: EventLog): string {
   const detail = shapeText(v) ?? scalarText(tok, v);
   return `${article(name)} ${name}${detail ? ` (${detail})` : ''}`;
 }
-/** "DataFrame, 376 × 4", for an item in a list. */
-function typeAndShape(tok: Token, log: EventLog): string {
-  const v = log.values[tok];
-  if (!v) return 'value';
-  const detail = shapeText(v) ?? itemsText(v) ?? scalarText(tok, v);
-  return detail ? `${typeName(v)}, ${detail}` : typeName(v);
-}
-
 // ---- names
 
 interface Binding {
@@ -226,40 +218,71 @@ function createdHere(ctx: Ctx, tok: Token): boolean {
   return !(bindingsOf(ctx.log).get(k) ?? []).some((b) => b.at < ctx.ev.i);
 }
 
-function nameParts(name: string | null, lead: string): SummaryPart[] {
-  return name === null ? [] : [t(lead), c(name)];
+const ORDINALS = ['first', 'second', 'third', 'fourth']; // one per listed output (MAX_LIST)
+
+/**
+ * "We named it x." / "We named them a, b." for the outputs in order (null: that one has no name), or null
+ * when none has one. An object bound to several names (`a = b = f()`) is given its first name only, so the
+ * pronoun counts distinct names. When only some outputs are named, each name says which one it is.
+ */
+function namedSentence(names: readonly (string | null)[]): Sentence | null {
+  const all = names.every((n) => n !== null);
+  const found = (all ? names : names.slice(0, MAX_LIST)).flatMap((n, k) =>
+    n === null ? [] : [{ name: n, k }],
+  );
+  if (found.length === 0) return null;
+  const parts: SummaryPart[] = [t('We named ')];
+  if (all) {
+    const distinct = [...new Set(found.map((f) => f.name))];
+    parts.push(t(distinct.length === 1 ? 'it ' : 'them '));
+    distinct.slice(0, MAX_LIST).forEach((n, k) => {
+      if (k > 0) parts.push(t(', '));
+      parts.push(c(n));
+    });
+    if (distinct.length > MAX_LIST) parts.push(t(`, and ${distinct.length - MAX_LIST} more`));
+  } else {
+    found.forEach((f, j) => {
+      if (j > 0) parts.push(t(j === found.length - 1 ? ' and ' : ', '));
+      parts.push(t(`the ${ORDINALS[f.k]} one `), c(f.name));
+    });
+  }
+  parts.push(t('.'));
+  return parts;
 }
 
 /**
  * What the call returned (or the expression computed), as the tail of a sentence. `created` is true when
  * the tail starts with its own verb ("created a new ... object"); otherwise it follows "returned".
+ * `named` is the separate sentence that gives the names, if any.
  */
-function outputsTail(ctx: Ctx, call: boolean): { created: boolean; parts: SummaryPart[] } | null {
+function outputsTail(
+  ctx: Ctx,
+  call: boolean,
+): { created: boolean; parts: SummaryPart[]; named: Sentence | null } | null {
   const { ev, log } = ctx;
   if (ev.error || ev.returns_self || ev.outputs.length === 0) return null;
   const outs = ev.outputs;
   if (outs.length === 1) {
     const tok = outs[0]!;
-    const name = outputName(log, ev, tok);
+    const named = namedSentence([outputName(log, ev, tok)]);
     const v = log.values[tok];
     const born = call && createdHere(ctx, tok);
     if (born && v) {
       const detail = shapeText(v) ?? itemsText(v);
       const what = `created a new ${baseType(v)}${isBuiltin(v) ? '' : ' object'}${detail ? ` (${detail})` : ''}`;
-      return { created: true, parts: [t(what), ...nameParts(name, ', ')] };
+      return { created: true, parts: [t(what)], named };
     }
-    return { created: false, parts: [t(describeValue(tok, log)), ...nameParts(name, ', named ')] };
+    return { created: false, parts: [t(describeValue(tok, log))], named };
   }
   const allObjects = outs.every((o) => o.startsWith('v'));
   const parts: SummaryPart[] = [t(`${outs.length} ${allObjects ? 'objects' : 'values'}: `)];
   outs.slice(0, MAX_LIST).forEach((tok, k) => {
     if (k > 0) parts.push(t(', '));
-    const name = outputName(log, ev, tok);
-    if (name !== null) parts.push(c(name), t(` (${typeAndShape(tok, log)})`));
-    else parts.push(t(describeValue(tok, log)));
+    parts.push(t(describeValue(tok, log)));
   });
   if (outs.length > MAX_LIST) parts.push(t(`, and ${outs.length - MAX_LIST} more`));
-  return { created: false, parts };
+  const named = namedSentence(outs.map((tok) => outputName(log, ev, tok)));
+  return { created: false, parts, named };
 }
 
 /** The attribute sentence of a method on a machine, by the inspect panel's own changed-attribute rule. */
@@ -358,6 +381,7 @@ function callSentences(ctx: Ctx): Sentence[] {
     );
   const ret = outputsTail(ctx, true);
   if (ret) out.push([t(ret.created ? 'It ' : 'It returned '), ...ret.parts, t('.')]);
+  if (ret?.named) out.push(ret.named);
   // In place only where it is safe to say: the call returned nothing or itself, or the changed object is
   // a nameable owner of a plain data type. The recorder can report a change on a helper object (a groupby),
   // so anything else stays silent.
@@ -464,7 +488,7 @@ export function describeStep(
       const text = clip(oneLine(ev.name), MAX_CODE);
       const errs = errorSentences(ev);
       const outs = outputsTail(ctx, false);
-      // clipped source is left out: "Computed a dict (2 items), named models."
+      // clipped source is left out: "Computed a dict (2 items). We named it models."
       const clipped = Array.from(oneLine(ev.name)).length > MAX_CODE;
       const what: SummaryPart[] = clipped ? [] : [c(text)];
       sentences =
@@ -478,7 +502,10 @@ export function describeStep(
               ...errs,
             ]
           : outs
-            ? [[t('Computed '), ...what, t(clipped ? '' : ', '), ...outs.parts, t('.')]]
+            ? [
+                [t('Computed '), ...what, t(clipped ? '' : ', '), ...outs.parts, t('.')],
+                ...(outs.named ? [outs.named] : []),
+              ]
             : [
                 [
                   t(clipped ? 'Evaluated an expression.' : 'Computed '),
