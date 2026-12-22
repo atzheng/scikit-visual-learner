@@ -739,18 +739,18 @@ async function main(): Promise<void> {
       check((await editorText()).trim() === before.trim(), 'undo did not restore the old code');
 
       // A drop on the editor: handled once (not also inserted by CodeMirror), no navigation.
-      const drop = (name: string, text: string) =>
+      const drop = (name: string, text: string, selector = '.cm-content') =>
         page.evaluate(
-          ([name, text]) => {
+          ([name, text, selector]) => {
             const data = new DataTransfer();
             data.items.add(new File([text!], name!));
             const init = { dataTransfer: data, bubbles: true, cancelable: true };
-            const target = document.querySelector('.cm-content')!;
+            const target = document.querySelector(selector!)!;
             return ['dragover', 'drop'].every(
               (type) => !target.dispatchEvent(new DragEvent(type, init)),
             );
           },
-          [name, text],
+          [name, text, selector],
         );
       check(await drop('dropped.py', 'e2e_dropped = 2\n'), 'the drop was not prevented');
       await notice.filter({ hasText: /Opened dropped\.py/ }).waitFor({ timeout: 5000 });
@@ -765,6 +765,19 @@ async function main(): Promise<void> {
       check((await editorText()) === 'e2e_dropped = 2', 'a bad file changed the editor');
       await shotBothThemes(page, '10-bad-notebook');
       await page.getByTestId('file-notes').getByRole('button', { name: 'Dismiss' }).click();
+
+      // A file dropped outside the editor acts the same and does not leave the page.
+      const url = page.url();
+      for (const [selector, name] of [
+        ['.pane-diagram', 'on_diagram.py'],
+        ['.output', 'on_output.py'],
+      ] as const) {
+        const code = `${name.replace('.py', '')} = 3\n`;
+        check(await drop(name, code, selector), `the drop on ${selector} was not prevented`);
+        await notice.filter({ hasText: `Opened ${name}` }).waitFor({ timeout: 5000 });
+        check((await editorText()) === code.trim(), `editor holds "${await editorText()}"`);
+        check(page.url() === url, `a drop on ${selector} navigated to ${page.url()}`);
+      }
     });
 
     await step('share link round-trip', async () => {
