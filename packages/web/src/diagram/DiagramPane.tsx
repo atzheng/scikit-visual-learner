@@ -28,7 +28,7 @@ import { followNodes, followView, READABLE_K, unionRect } from './follow';
 import { ensureVisible, fitView, panBy, zoomAt, type View } from './panzoom';
 import { Relayouter, layoutSignature, stickyTier, type Tier } from './pipeline';
 import { tooManyMessage } from './runBanner';
-import { useDocs, ViewToggle } from './shared';
+import { useDocs } from './shared';
 import { TwoPaneView } from './TwoPaneView';
 
 const LEGEND_KEY = 'machines.legendOpen';
@@ -131,8 +131,6 @@ function FullDiagram({
   const step = useStore((s) => s.step);
   const setStep = useStore((s) => s.setStep);
   const selectedNode = useStore((s) => s.selection.node);
-  const showAll = useStore((s) => s.showAllObjects);
-  const setShowAll = useStore((s) => s.setShowAllObjects);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -483,7 +481,6 @@ function FullDiagram({
   return (
     <section className="diagram-pane" aria-label="Diagram">
       <div className="diagram-tools">
-        <ViewToggle />
         <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)">
           +
         </button>
@@ -509,15 +506,6 @@ function FullDiagram({
           title="Keep the boxes of the current step in view, at a readable size"
         >
           Follow
-        </button>
-        <button
-          type="button"
-          className="objects-toggle"
-          aria-pressed={showAll}
-          onClick={() => setShowAll(!showAll)}
-          title="Draw every object as a box, instead of folding unnamed one-use temporaries into small chips on their wires"
-        >
-          All objects
         </button>
         <button
           type="button"
@@ -582,7 +570,7 @@ function FullDiagram({
   );
 }
 
-/** The diagram pane: the two-pane view (default) or the full diagram, by the View toggle. */
+/** The diagram pane: the two-pane view. The full diagram is kept, but nothing in the UI selects it. */
 export function DiagramPane(props: DiagramPaneProps) {
   const view = useStore((s) => s.view);
   return view === 'two' ? <TwoPaneView {...props} /> : <FullDiagram {...props} />;

@@ -309,7 +309,12 @@ describe('mount', () => {
     expect(card.parentElement).toBe(tp!.stageEl);
     const ph = slot(owner.node).querySelector('.md-slot-ph') as HTMLElement;
     expect(ph.hidden).toBe(false);
-    expect(ph.textContent).toContain('on the stage'); // not colour alone
+    // not colour alone: the dashed outline (`.md-slot-ph`) is the cue; it is said to screen readers
+    const name = ph.querySelector('.md-slot-ph-name')!.textContent!;
+    expect(ph.textContent).toBe(name);
+    expect(ph.getAttribute('role')).toBe('img');
+    expect(ph.getAttribute('aria-label')).toBe(`${name}, in use in the current line`);
+    expect(ph.title).toBe(ph.getAttribute('aria-label'));
     expect(slot(owner.node).dataset.state).toBe('stage');
     expect(card.querySelector('.md-attr.md-changed')).not.toBeNull();
     expect(host.querySelectorAll('.md-stage-wires .md-edge').length).toBe(tp!.plan!.wires.length);
@@ -1788,15 +1793,15 @@ describe('a compact stage (svl-17v)', () => {
     expect(host.querySelector('.md-attr.md-changed')).not.toBeNull();
   });
 
-  test('a shelf placeholder is one line tall and as wide as its text', async () => {
+  test('a shelf placeholder is one line tall and as wide as its name', async () => {
     const { model } = await open('golden_linreg');
     tp!.setStep(model.steps.length);
     const phs = [...host.querySelectorAll<HTMLElement>('.md-slot-ph')].filter((p) => !p.hidden);
     expect(phs.length).toBeGreaterThan(0);
     for (const ph of phs) {
       expect(parseFloat(ph.style.height)).toBe(PH_MAX_H);
-      const text = `${ph.querySelector('.md-slot-ph-name')!.textContent} · ${ph.querySelector('.md-slot-ph-text')!.textContent}`;
-      expect(parseFloat(ph.style.width)).toBeGreaterThanOrEqual(text.length * 7);
+      const name = ph.querySelector('.md-slot-ph-name')!.textContent!;
+      expect(parseFloat(ph.style.width)).toBeGreaterThanOrEqual(name.length * 7);
     }
   });
 });
