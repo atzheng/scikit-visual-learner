@@ -23,6 +23,19 @@
   min-width: 4ch;
 }
 
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.zoom-controls .zoom-level {
+  text-align: center;
+}
+.zoom-controls button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .run-status {
   margin-left: auto;
   display: inline-flex;
@@ -186,7 +199,7 @@
 .stage-head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 3; /* above the wires, which are raised over the cards (z 2) and scroll under the sentence */
   background: var(--md-bg, var(--surface));
 }
 .stage-head .step-summary {
@@ -233,6 +246,7 @@
   content: '↓ scroll for more';
   position: sticky;
   bottom: -8px;
+  left: 0;
   display: block;
   padding: 2px 0;
   text-align: center;

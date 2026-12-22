@@ -967,6 +967,8 @@ export interface TwoPaneController {
   /** Show step `step` (clamped; NaN is 0). Snaps unless `opts.animate`. A running animation is finished first. */
   setStep(step: number, opts?: SetStepOptions): void;
   readonly step: number;
+  /** Finish a running animation at once: the host calls this before it changes the stage zoom (svl-qad). */
+  finish(): void;
   /**
    * Mark the box of a graph node (the call under the editor cursor) with `md-cursor` and a ring of its own (the focus ring
    * stays free); null clears. Its box on
@@ -2612,6 +2614,7 @@ export async function mountTwoPane(
 
   const controller: TwoPaneController = {
     setStep,
+    finish: finishAnimations,
     hover(node) {
       hovered = node;
       applyHover();
