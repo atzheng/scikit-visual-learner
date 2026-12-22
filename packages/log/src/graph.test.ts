@@ -771,30 +771,50 @@ describe('limits, determinism, stability', () => {
     expect(ids(a)[6]).toBe(ids(c)[6]);
   });
 
-  test('5,000-event synthetic log builds in under 200 ms', () => {
-    const b = new B();
-    const sites: number[] = [];
-    for (let k = 0; k < 100; k++) sites.push(b.site(`f${k}(x)`, k + 1));
-    b.val('v0.0', 'DF');
-    let prev = 'v0.0';
-    for (let k = 0; k < 5000; k++) {
-      const t = `v${k + 1}.0`;
-      b.val(t, 'DF');
-      b.ev(sites[k % 100]!, 'function', `f${k % 100}`, {
-        inputs: [wired('x', prev)],
-        outputs: [t],
-        count: Math.floor(k / 100) + 1,
-      });
-      b.bind('x', t);
-      prev = t;
+  // Guards against a slow or superlinear builder without depending on an idle machine. Each timing is
+  // repeated, interleaved, and only the best counts: load can only add time. The 200 ms budget at 5,000
+  // events catches a large constant-factor slowdown. To catch quadratic work at any machine speed, one
+  // build of 20,000 events is compared with 16 builds of 1,250: the same number of events, so the two
+  // take about as long (and suffer load alike) when linear, and differ by up to 16x when quadratic.
+  test('5,000-event synthetic log builds in under 200 ms and in linear time', () => {
+    /** A chain of n calls at 100 sites, each rebinding `x` to a new object, as a loop does. */
+    const chain = (n: number): EventLog => {
+      const b = new B();
+      const sites: number[] = [];
+      for (let k = 0; k < 100; k++) sites.push(b.site(`f${k}(x)`, k + 1));
+      b.val('v0.0', 'DF');
+      let prev = 'v0.0';
+      for (let k = 0; k < n; k++) {
+        const t = `v${k + 1}.0`;
+        b.val(t, 'DF');
+        b.ev(sites[k % 100]!, 'function', `f${k % 100}`, {
+          inputs: [wired('x', prev)],
+          outputs: [t],
+          count: Math.floor(k / 100) + 1,
+        });
+        b.bind('x', t);
+        prev = t;
+      }
+      return b.log();
+    };
+    /** Time of `repeats` builds of one log. */
+    const time = (log: EventLog, repeats: number): number => {
+      const t0 = performance.now();
+      for (let k = 0; k < repeats; k++) expect(build(log).nodes.length).toBeGreaterThan(50);
+      return performance.now() - t0;
+    };
+    const [small, medium, large] = [chain(1250), chain(5000), chain(20000)];
+    let [bestSmall, bestMedium, bestLarge] = [Infinity, Infinity, Infinity];
+    const start = performance.now();
+    // best of 5; a slow builder gets fewer runs (at least 3), so that it fails in a few seconds
+    for (let run = 0; run < 5 && (run < 3 || performance.now() - start < 3000); run++) {
+      bestSmall = Math.min(bestSmall, time(small, 16));
+      bestMedium = Math.min(bestMedium, time(medium, 1));
+      bestLarge = Math.min(bestLarge, time(large, 1));
     }
-    const log = b.log();
-    const t0 = performance.now();
-    const m = build(log);
-    const ms = performance.now() - t0;
-    expect(m.nodes.length).toBeGreaterThan(50);
-    expect(ms).toBeLessThan(200);
-  });
+    expect(bestMedium).toBeLessThan(200);
+    expect(bestLarge / bestSmall).toBeLessThan(3);
+  }, 30_000);
 });
 
 describe('methods split per owner instance', () => {
