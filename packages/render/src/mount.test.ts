@@ -9,7 +9,7 @@ import type { EventLog, GNode, GraphModel } from '@machines/log';
 import { linregLog, loopLog, objectLoopLog, splitLog, twoModelsLog } from '../dev/models';
 import { layout } from './layout';
 import type { Laid } from './layout';
-import { createLegend, createLegendList, LEGEND_ITEMS } from './legend';
+import { createLegend, createLegendList, LEGEND_ITEMS, TWO_PANE_LEGEND_ITEMS } from './legend';
 import { mount } from './mount';
 import type { DiagramController } from './mount';
 import { attrRowsFor, edgeLabelsFor } from './svg';
@@ -433,6 +433,16 @@ describe('legend', () => {
     expect(more.querySelector('summary')!.textContent).toBe('More');
     expect(more.hasAttribute('open')).toBe(false);
     expect(more.querySelectorAll('li').length).toBe(LEGEND_ITEMS.length - 2);
+  });
+});
+
+describe('two-pane legend (svl-sft)', () => {
+  test('one list, no More, plain words', () => {
+    const body = createLegendList(document, TWO_PANE_LEGEND_ITEMS);
+    expect(body.querySelectorAll('li').length).toBe(TWO_PANE_LEGEND_ITEMS.length);
+    expect(body.querySelector('details')).toBeNull();
+    expect(body.textContent).not.toMatch(/stage|shelf|all objects|full diagram/i);
+    expect(new Set(TWO_PANE_LEGEND_ITEMS.map((i) => i.id)).size).toBe(TWO_PANE_LEGEND_ITEMS.length);
   });
 });
 

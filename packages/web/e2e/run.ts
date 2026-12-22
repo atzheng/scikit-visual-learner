@@ -565,8 +565,50 @@ async function main(): Promise<void> {
         (await page.getByRole('button', { name: 'All objects' }).count()) === 0,
         '"All objects" is still there',
       );
-      check((await page.locator('.diagram-tools').count()) === 0, 'an empty toolbar row is shown');
+      check(
+        await page.locator('.diagram-tools').getByRole('button', { name: 'Legend' }).isVisible(),
+        'no Legend button after the run',
+      );
       await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
+    });
+
+    await step('two-pane: the cursor marks its card, and the Legend opens and closes', async () => {
+      await gotoStep(page, (await stepCount(page)).m);
+      await settle(page);
+      const at = (await stepCount(page)).n;
+      const marked = page.locator('.md-twopane .md-node.md-cursor');
+      await page.locator('.cm-line', { hasText: 'model.fit(' }).getByText('fit').click();
+      await marked.first().waitFor({ timeout: 5000 });
+      check((await stepCount(page)).n === at, 'the cursor changed the step');
+      check(
+        await page.evaluate(() => document.activeElement?.closest('.cm-editor') !== null),
+        'the highlight took focus from the editor',
+      );
+      await page.keyboard.type('x');
+      await marked
+        .first()
+        .waitFor({ state: 'detached', timeout: 5000 })
+        .catch(() => undefined);
+      check((await marked.count()) === 0, 'a stale highlight is left after an edit');
+      await page.keyboard.press('Backspace');
+
+      const button = page.locator('.diagram-tools').getByRole('button', { name: 'Legend' });
+      const legend = page.getByRole('group', { name: 'Legend' });
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await legend.waitFor({ timeout: 5000 });
+      check(!/stage/i.test((await legend.textContent()) ?? ''), 'the Legend says "stage"');
+      await legend.focus();
+      await page.keyboard.press('Escape');
+      check((await legend.count()) === 0, 'Escape did not close the Legend');
+      check(
+        await button.evaluate((b) => b === document.activeElement),
+        'focus did not return to the Legend button',
+      );
+      await button.click();
+      await legend.waitFor({ timeout: 5000 });
+      await button.click();
+      check((await legend.count()) === 0, 'a second click did not close the Legend');
     });
 
     await step('output hides when stepping back', async () => {
@@ -739,18 +781,18 @@ async function main(): Promise<void> {
       check((await editorText()).trim() === before.trim(), 'undo did not restore the old code');
 
       // A drop on the editor: handled once (not also inserted by CodeMirror), no navigation.
-      const drop = (name: string, text: string) =>
+      const drop = (name: string, text: string, selector = '.cm-content') =>
         page.evaluate(
-          ([name, text]) => {
+          ([name, text, selector]) => {
             const data = new DataTransfer();
             data.items.add(new File([text!], name!));
             const init = { dataTransfer: data, bubbles: true, cancelable: true };
-            const target = document.querySelector('.cm-content')!;
+            const target = document.querySelector(selector!)!;
             return ['dragover', 'drop'].every(
               (type) => !target.dispatchEvent(new DragEvent(type, init)),
             );
           },
-          [name, text],
+          [name, text, selector],
         );
       check(await drop('dropped.py', 'e2e_dropped = 2\n'), 'the drop was not prevented');
       await notice.filter({ hasText: /Opened dropped\.py/ }).waitFor({ timeout: 5000 });
@@ -765,6 +807,19 @@ async function main(): Promise<void> {
       check((await editorText()) === 'e2e_dropped = 2', 'a bad file changed the editor');
       await shotBothThemes(page, '10-bad-notebook');
       await page.getByTestId('file-notes').getByRole('button', { name: 'Dismiss' }).click();
+
+      // A file dropped outside the editor acts the same and does not leave the page.
+      const url = page.url();
+      for (const [selector, name] of [
+        ['.pane-diagram', 'on_diagram.py'],
+        ['.output', 'on_output.py'],
+      ] as const) {
+        const code = `${name.replace('.py', '')} = 3\n`;
+        check(await drop(name, code, selector), `the drop on ${selector} was not prevented`);
+        await notice.filter({ hasText: `Opened ${name}` }).waitFor({ timeout: 5000 });
+        check((await editorText()) === code.trim(), `editor holds "${await editorText()}"`);
+        check(page.url() === url, `a drop on ${selector} navigated to ${page.url()}`);
+      }
     });
 
     await step('share link round-trip', async () => {

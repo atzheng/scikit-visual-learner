@@ -67,7 +67,13 @@ export async function addUploads(list: File[]): Promise<void> {
       notes.push({ kind: 'error', text: problem });
       continue;
     }
-    const bytes = new Uint8Array(await f.arrayBuffer());
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await f.arrayBuffer());
+    } catch {
+      notes.push({ kind: 'error', text: `${f.name} could not be read.` }); // e.g. a folder
+      continue;
+    }
     const rows = countRows(new TextDecoder().decode(bytes));
     const warn = rowWarning(f.name, rows);
     if (warn) notes.push({ kind: 'warn', text: warn });

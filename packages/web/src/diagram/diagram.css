@@ -135,6 +135,11 @@
 }
 
 /* two-pane view */
+/* short entries in narrow columns: the two-pane legend does not scroll on a laptop screen */
+.diagram-tools + .diagram-legend ul {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+
 .twopane-host {
   position: relative;
   flex: 1;

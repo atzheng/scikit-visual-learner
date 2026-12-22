@@ -50,26 +50,32 @@ export function siteRange(
   return to < from ? null : { from, to };
 }
 
-/** The innermost call site whose span contains `offset` (ends inclusive), or null. */
+/**
+ * The innermost call site whose span contains `offset` (ends inclusive). Where there is none, the statement
+ * there that can have an expression box of its own (`x = df["a"]`); else null.
+ */
 export function siteAt<S extends SpanSite>(
   sites: readonly S[],
   offset: number,
   source: string,
 ): S | null {
   const starts = lineStarts(source);
-  let best: S | null = null;
-  let bestLen = Infinity;
-  for (const site of sites) {
-    if (site.kind !== 'call') continue;
-    const r = siteRange(source, site, starts);
-    if (!r || offset < r.from || offset > r.to) continue;
-    const len = r.to - r.from;
-    if (len < bestLen) {
-      best = site;
-      bestLen = len;
+  const innermost = (kinds: readonly SpanSite['kind'][]): S | null => {
+    let best: S | null = null;
+    let bestLen = Infinity;
+    for (const site of sites) {
+      if (!kinds.includes(site.kind)) continue;
+      const r = siteRange(source, site, starts);
+      if (!r || offset < r.from || offset > r.to) continue;
+      const len = r.to - r.from;
+      if (len < bestLen) {
+        best = site;
+        bestLen = len;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  return innermost(['call']) ?? innermost(['bind', 'store', 'ret']);
 }
 
 /**

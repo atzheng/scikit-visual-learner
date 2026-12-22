@@ -70,7 +70,7 @@ export interface EditorProps {
    */
   runSource?: string;
   /** Debounced report of the innermost call site under the cursor (null when none). */
-  onSiteAtCursor?(site: SpanSite | null): void;
+  onSiteAtCursor?(site: SpanSite | null, offset: number): void;
   /** Receives the controller once the view exists. */
   controllerRef?: { current: EditorController | null };
 }
@@ -338,6 +338,7 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
   // Latest props for callbacks created once.
   const latest = useRef({ sites, runSource, onSiteAtCursor });
   latest.current = { sites, runSource, onSiteAtCursor };
+  const reportRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -351,7 +352,8 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
         const { sites: ss, runSource: rs, onSiteAtCursor: cb } = devOverride ?? latest.current;
         if (!cb) return;
         const doc = view.state.doc.toString();
-        cb(ss && sitesValid(rs, doc) ? siteAt(ss, view.state.selection.main.head, doc) : null);
+        const head = view.state.selection.main.head;
+        cb(ss && sitesValid(rs, doc) ? siteAt(ss, head, doc) : null, head);
       }, CURSOR_DEBOUNCE_MS);
     };
 
@@ -432,6 +434,7 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
       state: EditorState.create({ doc: useStore.getState().source, extensions }),
     });
     viewRef.current = view;
+    reportRef.current = () => reportCursor(view);
 
     const controller: EditorController = {
       highlightSite(site) {
@@ -560,6 +563,9 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
       effects: readOnlyRef.current.reconfigure(EditorState.readOnly.of(running)),
     });
   }, [running]);
+
+  // a run brings new sites: report the call under the cursor without waiting for the cursor to move
+  useEffect(() => reportRef.current(), [sites, runSource]);
 
   return (
     <>

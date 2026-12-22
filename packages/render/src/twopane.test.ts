@@ -2103,3 +2103,46 @@ describe('a compact stage (svl-17v)', () => {
     }
   });
 });
+
+describe('the box under the editor cursor (svl-sft)', () => {
+  const hovered = (root: Element): string[] =>
+    [...root.querySelectorAll('.md-node.md-cursor')].map((g) => g.getAttribute('data-node') ?? '');
+
+  test('every step: at most the drawn boxes of that node are marked, kept across steps, cleared by null', async () => {
+    const { model, log } = await open('golden_linreg');
+    const fit = model.nodes.find((n) => n.kind === 'call' && /fit$/.test(n.name))!;
+    const inst = model.nodes.find((n) => n.kind === 'instance')!;
+    for (const id of [fit.id, inst.id]) {
+      tp!.hover(id);
+      let marked = 0;
+      for (let s = 0; s <= model.steps.length; s++) {
+        tp!.setStep(s);
+        expect(tp!.step).toBe(s);
+        for (const g of host.querySelectorAll('.md-node.md-cursor')) {
+          expect(g.getAttribute('data-node')).toBe(id);
+          expect(g.closest('[hidden], .md-hidden')).toBeNull();
+          marked++;
+        }
+      }
+      expect(marked, id).toBeGreaterThan(0);
+    }
+    tp!.setStep(0); // before the first step nothing is drawn
+    expect(hovered(host)).toEqual([]);
+    tp!.setStep(model.steps.length);
+    const focused = document.activeElement;
+    tp!.hover(fit.id);
+    expect(hovered(host)).toContain(fit.id);
+    expect(hovered(host)).not.toContain(inst.id);
+    // a ring of its own, outside the focus ring, which stays as it was
+    const box = host.querySelector('.md-node.md-cursor')!;
+    expect(box.querySelectorAll(':scope > .md-cursor-ring').length).toBe(1);
+    expect(box.querySelectorAll(':scope > .md-focus-ring').length).toBe(1);
+    expect(document.activeElement).toBe(focused);
+    tp!.hover(null);
+    expect(hovered(host)).toEqual([]);
+    expect(host.querySelector('.md-cursor-ring')).toBeNull();
+    tp!.hover('no-such-node');
+    expect(hovered(host)).toEqual([]);
+    expect(log.events.length).toBeGreaterThan(0);
+  });
+});

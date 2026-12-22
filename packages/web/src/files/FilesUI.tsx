@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DATASETS } from '../course';
+import { installFileDrop } from './fileDrop';
 import './files.css';
 import { useFiles } from './filesStore';
 import { dismissOpened, openFiles, useOpened } from './openFiles';
@@ -28,40 +29,16 @@ export function UploadButton() {
   );
 }
 
-/**
- * Drop code or CSV files onto the editor. The capture phase keeps both the browser (which would
- * navigate to the file) and CodeMirror (which would insert its text) from handling them. Other
- * drops (text) are left to the editor.
- */
+/** File drops anywhere on the page; `html[data-file-drag]` shows the cue (files.css). */
 export function useDropUpload(): void {
-  useEffect(() => {
-    const hasFiles = (e: DragEvent) =>
-      !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
-    const inEditor = (e: DragEvent) => {
-      const t = e.target;
-      const el = t instanceof Element ? t : t instanceof Node ? t.parentElement : null;
-      return !!el?.closest('#pane-editor');
-    };
-    const over = (e: DragEvent) => {
-      if (!hasFiles(e) || !inEditor(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e) || !inEditor(e)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      void openFiles([...(e.dataTransfer?.files ?? [])]);
-    };
-    document.addEventListener('dragenter', over, true);
-    document.addEventListener('dragover', over, true);
-    document.addEventListener('drop', drop, true);
-    return () => {
-      document.removeEventListener('dragenter', over, true);
-      document.removeEventListener('dragover', over, true);
-      document.removeEventListener('drop', drop, true);
-    };
-  }, []);
+  useEffect(
+    () =>
+      installFileDrop(window, {
+        open: (files) => void openFiles(files),
+        cue: (on) => document.documentElement.toggleAttribute('data-file-drag', on),
+      }),
+    [],
+  );
 }
 
 /** Says which file replaced the code, how to get the old code back and what a reload keeps. */
