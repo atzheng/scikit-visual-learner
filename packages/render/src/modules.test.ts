@@ -33,27 +33,36 @@ describe('classPackage (svl-17h)', () => {
     expect(of(inst('array', 'c'), split)).toBe('numpy');
     expect(of(inst('Pipeline', 'c'), call('c', 'make_pipeline', 'sklearn.pipeline'))).toBeNull();
   });
-  it('reads a constructor, else the methods called on the object', () => {
+  it('reads a constructor, else the methods called on an object that is not a machine', () => {
     const ctor = call('c', 'LinearRegression', 'sklearn.linear_model');
     expect(of(inst('LinearRegression', 'c'), ctor)).toBe('sklearn');
     expect(of(inst('Figure'), call('m', 'Figure.savefig', 'matplotlib.figure', 'i'))).toBe(
       'matplotlib',
     );
-  });
-  it('is neutral with no evidence, and never guesses for a student class', () => {
     expect(of(inst('Thing'))).toBeNull();
-    const inherited = call('m', 'Mine.get_params', 'sklearn.base', 'i');
-    expect(of(inst('Mine'), studentClass('Mine'), inherited)).toBeNull();
-    expect(
-      of(inst('Mine'), studentClass('Mine'), call('m', 'Mine.go', '__main__', 'i'), inherited),
-    ).toBe('__main__');
-    expect(of(inst('Mine', 'c'), studentClass('Mine'), call('c', 'Mine', '__main__'))).toBe(
-      '__main__',
-    );
   });
-  it('does not take a student class named like a data type for one', () => {
-    const i = inst('Series');
-    expect(classPackage(model(i), log(true), i)).toBeNull();
+  const machine = (i: InstanceNode, ...n: object[]) => classPackage(model(i, ...n), log(true), i);
+  it('a student subclass of DataFrame or Series is not pandas', () => {
+    const head = call('m', 'Listings.head', 'pandas.core.generic', 'i');
+    const ctor = call('c', 'Listings', '__main__');
+    expect(machine(inst('DF', 'c'), ctor, head)).toBe('__main__');
+    const sum = call('m', 'Money.sum', 'pandas.core.series', 'i');
+    expect(machine(inst('Series', 'c'), call('c', 'Money', '__main__'), sum)).toBe('__main__');
+    // made by something that does not say what it is
+    expect(machine(inst('DF'), head)).toBeNull();
+    const make = { ...call('c', 'make', '__main__'), student: true };
+    expect(machine(inst('DF', 'c'), make, head)).toBeNull();
+    expect(machine(inst('Series'))).toBeNull();
+  });
+  it('a student class seen only through inherited methods is not sklearn', () => {
+    // def make(): class Inner(BaseEstimator): pass; return Inner()
+    const make = { ...call('c', 'make', '__main__'), student: true };
+    const inherited = call('m', 'make.<locals>.Inner.get_params', 'sklearn.base', 'i');
+    expect(machine(inst('Inner', 'c'), make, inherited)).toBeNull();
+    expect(
+      machine(inst('Inner', 'c'), make, inherited, call('n', 'Inner.go', '__main__', 'i')),
+    ).toBe('__main__');
+    expect(machine(inst('Mine', 'c'), call('c', 'Mine', '__main__'), inherited)).toBe('__main__');
   });
   it('covers calls, imports and definitions', () => {
     const m = model(
@@ -79,16 +88,15 @@ describe('tags (svl-17h)', () => {
     expect(moduleKey('seaborn')).toBe(moduleKey('seaborn'));
     expect(moduleText('builtins')).toBe('built-in');
   });
-  it('keeps clear of arrowheads and the badge, shortening the name if it must', () => {
-    const clear = (boxW: number, arrows: number[], badge: boolean) => {
-      const t = placeTag(boxW, arrows, badge, 'matplotlib');
-      for (const a of arrows) expect(t.x + t.w <= a - 6 || t.x >= a + 6).toBe(true);
-      expect(t.x).toBeGreaterThanOrEqual(12);
-      if (badge) expect(t.x + t.w).toBeLessThanOrEqual(boxW - 30);
-      return t.text;
-    };
-    expect(clear(220, [110], false)).toBe('matplotlib');
-    expect(clear(150, [50, 100], true)).toBe('plt');
+  it('sits top left with the full name, short only when the box is too narrow', () => {
+    expect(placeTag(220, [], 'matplotlib')).toMatchObject({ x: 12, text: 'matplotlib' });
+    expect(placeTag(70, [], 'matplotlib')).toMatchObject({ x: 12, text: 'plt' });
+  });
+  it('moves only for a wire that enters where it would sit', () => {
+    expect(placeTag(220, [110], 'pandas')).toMatchObject({ x: 12, text: 'pandas' });
+    const t = placeTag(150, [30], 'numpy');
+    expect(t.x).toBeGreaterThanOrEqual(37);
+    expect(t.text).toBe('numpy');
   });
 });
 
@@ -135,6 +143,11 @@ describe('module colours in theme.css (svl-17h)', () => {
       expect(contrast(c, v.get('--md-mod-text')!), `${name} text`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(c, v.get('--md-bg')!), `${name} cue`).toBeGreaterThanOrEqual(3);
     }
+  });
+  it.each([1, 2])('block %i: the numpy tag does not look like the count badge', (k) => {
+    const v = blocks[k]!;
+    const [a, b] = [deutan(v.get('--md-mod-numpy')!), deutan(v.get('--md-badge-fill')!)];
+    expect(Math.hypot(...a.map((x, j) => x - b[j]!))).toBeGreaterThan(25);
   });
   it.each([0, 1, 2])('block %i: the named packages differ for a deuteranope', (k) => {
     const named = ['sklearn', 'pandas', 'numpy', 'matplotlib', 'scipy', 'student', 'builtins'].map(

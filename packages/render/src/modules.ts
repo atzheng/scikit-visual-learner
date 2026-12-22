@@ -17,28 +17,32 @@ const DATA_TYPES: Record<string, string> = {
   sparse: 'scipy',
 };
 
-/** The package of an object's class, or null when nothing in the log says it. */
+/**
+ * The package of an object's class, or null when the log does not show it: no tag rather than a wrong one.
+ * A "machine" (an estimator, or an instance of a student class) may be a student subclass of a library
+ * class, and the module of an inherited method is the library's, so only its constructor, or a method the
+ * student wrote, counts for it.
+ */
 export function classPackage(
   model: GraphModel,
   log: EventLog | undefined,
   inst: InstanceNode,
 ): string | null {
+  // with no log, nothing says the object is not a machine
+  const machine = !log || inst.versions.some((v) => log.values[v.token]?.machine);
   const data = DATA_TYPES[inst.className];
-  // a student class of the same name is a "machine"; library data never is
-  if (data !== undefined && log && !inst.versions.some((v) => log.values[v.token]?.machine))
-    return data;
+  if (data !== undefined && !machine) return data;
   const by = model.nodes.find((n) => n.id === inst.createdBy);
-  if (by?.kind === 'call' && by.name === inst.className && !by.student && by.module)
-    return packageOf(by.module);
-  // the methods called on it: their module is the class's, except for a student class that inherits one
+  if (by?.kind === 'call' && !by.student && by.module) {
+    if (by.name === inst.className) return packageOf(by.module);
+    // a student's subclass of a data type: the summary says `DF`, the constructor the student's own name
+    if (data !== undefined && by.module === MAIN) return MAIN;
+  }
   const mods = new Set<string>();
   for (const n of model.nodes)
     if (n.kind === 'call' && n.parent === inst.id && n.module) mods.add(packageOf(n.module));
   if (mods.has(MAIN)) return MAIN;
-  const studentClass = model.nodes.some(
-    (n) => n.kind === 'def' && n.defKind === 'class' && n.name === inst.className,
-  );
-  return !studentClass && mods.size === 1 ? [...mods][0]! : null;
+  return !machine && mods.size === 1 ? [...mods][0]! : null;
 }
 
 /** Node id -> package, for every box whose package is certain. */
@@ -79,8 +83,9 @@ const SHORT: Record<string, string> = {
   [MAIN]: 'you',
   builtins: 'py',
 };
-/** What the tag says. */
+/** What the tag says, and what it says where that does not fit. */
 export const moduleText = (pkg: string): string => TEXT[pkg] ?? pkg;
+export const shortText = (pkg: string): string => SHORT[pkg] ?? moduleText(pkg).slice(0, 4);
 
 /** For tooltips and accessible names. */
 export function moduleTitle(pkg: string): string {
@@ -96,36 +101,36 @@ export function modulesIn(model: GraphModel, log?: EventLog): string[] {
 }
 
 const CHAR_W = 6.1; // 10px bold mono
-export const TAG_H = 12;
+export const TAG_H = 11;
+/** The tag starts this far above the box: below an argument card, which sits 6 px or more over a box. */
+export const TAG_RISE = 5;
+const TAG_X = 12; // clear of the "?" button on the corner
 const tagWidth = (text: string): number => Math.ceil(text.length * CHAR_W) + 8;
 
 /**
- * Where the tag sits on a box's top edge: clear of the arrowheads that end there (`arrows`, from the box's
- * left), of the "?" button on the left corner and, with `badge`, of the ×n badge on the right. The full name
- * where it fits, else a short one.
+ * Where the tag sits on a box's top edge: top left, with the full name, or the short one when the full name
+ * does not fit the box. `arrows` (from the box's left) are where wires enter the top edge: only then it moves.
  */
 export function placeTag(
   boxW: number,
   arrows: readonly number[],
-  badge: boolean,
   pkg: string,
 ): { x: number; w: number; text: string } {
-  const gaps: [number, number][] = [];
-  let from = 12;
-  const end = boxW - (badge ? 32 : 4);
-  for (const a of [...arrows].sort((p, q) => p - q)) {
-    gaps.push([from, Math.min(a - 7, end)]);
-    from = Math.max(from, a + 7);
-  }
-  gaps.push([from, end]);
   const full = moduleText(pkg);
-  const short = SHORT[pkg] ?? full.slice(0, 4);
-  for (const text of [full, short]) {
+  const short = shortText(pkg);
+  const fits = (x: number, w: number): boolean => x + w <= boxW - 2;
+  const at = (text: string): { x: number; w: number; text: string } => {
     const w = tagWidth(text);
-    const gap = gaps.find(([a, b]) => b - a >= w);
-    if (gap) return { x: gap[0], w, text };
+    let x = TAG_X;
+    for (const a of [...arrows].sort((p, q) => p - q)) if (x < a + 7 && x + w > a - 7) x = a + 7;
+    return { x, w, text };
+  };
+  if (fits(TAG_X, tagWidth(full))) {
+    const t = at(full);
+    if (fits(t.x, t.w)) return t;
   }
-  return { x: 12, w: tagWidth(short), text: short };
+  const t = at(short);
+  return fits(t.x, t.w) ? t : { ...t, x: TAG_X };
 }
 
 /**

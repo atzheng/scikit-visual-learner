@@ -25,7 +25,7 @@ import {
   typeText,
 } from './layout';
 import type { Laid, LaidNode } from './layout';
-import { TAG_H, moduleKey, moduleTitle, nodePackages, placeTag } from './modules';
+import { TAG_H, TAG_RISE, moduleKey, moduleTitle, nodePackages, placeTag } from './modules';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -1104,21 +1104,29 @@ function tagModules(dom: SvgDom, log: EventLog): void {
             const lp = ln.ports[p.id];
             return lp && p.constText === undefined ? [lp.x - ln.x] : [];
           })
-        : [ln.w / 2];
-    // a call's ×n badge only shows when it ran more than once
-    const badge =
-      n.kind === 'call'
-        ? n.executions.length > 1 || n.executions.some((x) => x.count > 1)
-        : h.badge !== undefined;
-    const at = placeTag(ln.w, arrows, badge, pkg);
+        : [];
+    const at = placeTag(ln.w, arrows, pkg);
+    // the ×n badge moves up, so that however wide it grows it stays above the tag
+    if (h.badge) {
+      h.badge.bg.setAttribute('y', String(ln.y - 22));
+      h.badge.text.setAttribute('y', String(ln.y - 10));
+    }
     const g = s(doc, 'g', {}, `md-mod-tag md-mod-${moduleKey(pkg)}`);
-    const y = ln.y - TAG_H + 2;
+    const y = ln.y - TAG_RISE;
     g.append(
       s(doc, 'title', {}, '', moduleTitle(pkg)),
       s(doc, 'rect', { x: ln.x + at.x, y, width: at.w, height: TAG_H, rx: 3 }),
-      s(doc, 'text', { x: ln.x + at.x + at.w / 2, y: y + 9, 'text-anchor': 'middle' }, '', at.text),
+      s(
+        doc,
+        'text',
+        { x: ln.x + at.x + at.w / 2, y: y + 8.5, 'text-anchor': 'middle' },
+        '',
+        at.text,
+      ),
     );
     h.g.insertBefore(g, h.g.querySelector(':scope > .md-focus-ring'));
+    // not twice: `function f from sklearn.x` and every import already name it
+    if (n.kind === 'import' || new RegExp(`from ${pkg}(?![\\w])`).test(h.label)) continue;
     h.label = `${h.label}, ${moduleTitle(pkg)}`;
     const label = h.g.getAttribute('aria-label') ?? '';
     h.g.setAttribute('aria-label', `${label}, ${moduleTitle(pkg)}`);

@@ -152,9 +152,9 @@ exports[`snapshots > linreg, error 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="345.3" y="20" width="45" height="12" rx="3">
+<rect x="293.8" y="25" width="45" height="11" rx="3">
 </rect>
-<text x="367.8" y="29" text-anchor="middle">pandas</text>
+<text x="316.3" y="33.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="278.8" y="27" width="119" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -203,9 +203,9 @@ exports[`snapshots > linreg, error 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="516" y="283" width="45" height="12" rx="3">
+<rect x="516" y="288" width="45" height="11" rx="3">
 </rect>
-<text x="538.5" y="292" text-anchor="middle">pandas</text>
+<text x="538.5" y="296.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="501" y="290" width="135" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -227,9 +227,9 @@ exports[`snapshots > linreg, error 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="729" y="274" width="45" height="12" rx="3">
+<rect x="673" y="279" width="45" height="11" rx="3">
 </rect>
-<text x="751.5" y="283" text-anchor="middle">pandas</text>
+<text x="695.5" y="287.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="658" y="281" width="128" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -285,18 +285,18 @@ exports[`snapshots > linreg, error 1`] = `
 <text x="406.6" y="223" class="md-pname">y_test</text>
 </g>
 <g class="md-badge md-hidden">
-<rect x="471.8" y="125" width="30" height="16" rx="8" class="md-badge-bg">
+<rect x="471.8" y="122" width="30" height="16" rx="8" class="md-badge-bg">
 </rect>
-<text x="486.8" y="137" class="md-badge-text">
+<text x="486.8" y="134" class="md-badge-text">
 </text>
 </g>
 <text x="263.8" y="243" class="md-msg md-halo md-hidden">
 </text>
 <g class="md-mod-tag md-mod-sklearn">
 <title>module sklearn</title>
-<rect x="37.8" y="134" width="51" height="12" rx="3">
+<rect x="37.8" y="139" width="51" height="11" rx="3">
 </rect>
-<text x="63.3" y="143" text-anchor="middle">sklearn</text>
+<text x="63.3" y="147.5" text-anchor="middle">sklearn</text>
 </g>
 <rect x="22.799999999999997" y="141" width="482" height="90" rx="11" class="md-focus-ring">
 </rect>
@@ -309,9 +309,9 @@ exports[`snapshots > linreg, error 1`] = `
 </text>
 <g class="md-mod-tag md-mod-sklearn">
 <title>module sklearn</title>
-<rect x="879" y="406" width="51" height="12" rx="3">
+<rect x="879" y="411" width="51" height="11" rx="3">
 </rect>
-<text x="904.5" y="415" text-anchor="middle">sklearn</text>
+<text x="904.5" y="419.5" text-anchor="middle">sklearn</text>
 </g>
 <rect x="864" y="413" width="194" height="174" rx="11" class="md-focus-ring">
 </rect>
@@ -329,18 +329,18 @@ exports[`snapshots > linreg, error 1`] = `
 <text x="879" y="355" class="md-pname">model</text>
 </g>
 <g class="md-badge md-hidden">
-<rect x="917" y="281" width="30" height="16" rx="8" class="md-badge-bg">
+<rect x="917" y="278" width="30" height="16" rx="8" class="md-badge-bg">
 </rect>
-<text x="932" y="293" class="md-badge-text">
+<text x="932" y="290" class="md-badge-text">
 </text>
 </g>
 <text x="879" y="375" class="md-msg md-halo md-hidden">
 </text>
 <g class="md-mod-tag md-mod-sklearn">
 <title>module sklearn</title>
-<rect x="823" y="290" width="51" height="12" rx="3">
+<rect x="823" y="295" width="51" height="11" rx="3">
 </rect>
-<text x="848.5" y="299" text-anchor="middle">sklearn</text>
+<text x="848.5" y="303.5" text-anchor="middle">sklearn</text>
 </g>
 <rect x="808" y="297" width="142" height="66" rx="11" class="md-focus-ring">
 </rect>
@@ -529,9 +529,9 @@ exports[`snapshots > loop, step 2 1`] = `
 </text>
 <g class="md-mod-tag md-mod-sklearn">
 <title>module sklearn</title>
-<rect x="397" y="134" width="51" height="12" rx="3">
+<rect x="397" y="139" width="51" height="11" rx="3">
 </rect>
-<text x="422.5" y="143" text-anchor="middle">sklearn</text>
+<text x="422.5" y="147.5" text-anchor="middle">sklearn</text>
 </g>
 <rect x="382" y="141" width="222" height="192" rx="11" class="md-focus-ring">
 </rect>
@@ -549,18 +549,18 @@ exports[`snapshots > loop, step 2 1`] = `
 <text x="397" y="83" class="md-pname">model</text>
 </g>
 <g class="md-badge md-hidden">
-<rect x="421" y="9" width="30" height="16" rx="8" class="md-badge-bg">
+<rect x="421" y="6" width="30" height="16" rx="8" class="md-badge-bg">
 </rect>
-<text x="436" y="21" class="md-badge-text">
+<text x="436" y="18" class="md-badge-text">
 </text>
 </g>
 <text x="397" y="103" class="md-msg md-halo md-hidden">
 </text>
 <g class="md-mod-tag md-mod-sklearn">
 <title>module sklearn</title>
-<rect x="355" y="18" width="51" height="12" rx="3">
+<rect x="355" y="23" width="51" height="11" rx="3">
 </rect>
-<text x="380.5" y="27" text-anchor="middle">sklearn</text>
+<text x="380.5" y="31.5" text-anchor="middle">sklearn</text>
 </g>
 <rect x="340" y="25" width="114" height="66" rx="11" class="md-focus-ring">
 </rect>
@@ -609,9 +609,9 @@ exports[`snapshots > loop, step 2 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="265.5" y="20" width="45" height="12" rx="3">
+<rect x="214" y="25" width="45" height="11" rx="3">
 </rect>
-<text x="288" y="29" text-anchor="middle">pandas</text>
+<text x="236.5" y="33.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="199" y="27" width="119" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -790,9 +790,9 @@ exports[`snapshots > split, end 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="194" y="142" width="45" height="12" rx="3">
+<rect x="194" y="147" width="45" height="11" rx="3">
 </rect>
-<text x="216.5" y="151" text-anchor="middle">pandas</text>
+<text x="216.5" y="155.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="179" y="149" width="296" height="198" rx="11" class="md-focus-ring">
 </rect>
@@ -813,18 +813,18 @@ exports[`snapshots > split, end 1`] = `
 <text x="194" y="91" class="md-pname">df</text>
 </g>
 <g class="md-badge md-hidden">
-<rect x="346" y="-7" width="30" height="16" rx="8" class="md-badge-bg">
+<rect x="346" y="-10" width="30" height="16" rx="8" class="md-badge-bg">
 </rect>
-<text x="361" y="5" class="md-badge-text">
+<text x="361" y="2" class="md-badge-text">
 </text>
 </g>
 <text x="194" y="111" class="md-msg md-halo md-hidden">
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="24" y="2" width="45" height="12" rx="3">
+<rect x="24" y="7" width="45" height="11" rx="3">
 </rect>
-<text x="46.5" y="11" text-anchor="middle">pandas</text>
+<text x="46.5" y="15.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="9" y="9" width="370" height="90" rx="11" class="md-focus-ring">
 </rect>
@@ -899,9 +899,9 @@ exports[`snapshots > split, end 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="677.5" y="399" width="45" height="12" rx="3">
+<rect x="626" y="404" width="45" height="11" rx="3">
 </rect>
-<text x="700" y="408" text-anchor="middle">pandas</text>
+<text x="648.5" y="412.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="611" y="406" width="119" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -992,9 +992,9 @@ exports[`snapshots > split, end 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="752" y="662" width="45" height="12" rx="3">
+<rect x="752" y="667" width="45" height="11" rx="3">
 </rect>
-<text x="774.5" y="671" text-anchor="middle">pandas</text>
+<text x="774.5" y="675.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="737" y="669" width="135" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -1016,9 +1016,9 @@ exports[`snapshots > split, end 1`] = `
 </text>
 <g class="md-mod-tag md-mod-pandas">
 <title>module pandas</title>
-<rect x="965" y="662" width="45" height="12" rx="3">
+<rect x="909" y="667" width="45" height="11" rx="3">
 </rect>
-<text x="987.5" y="671" text-anchor="middle">pandas</text>
+<text x="931.5" y="675.5" text-anchor="middle">pandas</text>
 </g>
 <rect x="894" y="669" width="128" height="64" rx="11" class="md-focus-ring">
 </rect>
@@ -1077,18 +1077,18 @@ exports[`snapshots > split, end 1`] = `
 <text x="855" y="611" class="md-pname">y_test</text>
 </g>
 <g class="md-badge md-hidden">
-<rect x="951" y="513" width="30" height="16" rx="8" class="md-badge-bg">
+<rect x="951" y="510" width="30" height="16" rx="8" class="md-badge-bg">
 </rect>
-<text x="966" y="525" class="md-badge-text">
+<text x="966" y="522" class="md-badge-text">
 </text>
 </g>
 <text x="666" y="631" class="md-msg md-halo md-hidden">
 </text>
 <g class="md-mod-tag md-mod-sklearn">
 <title>module sklearn</title>
-<rect x="363" y="522" width="51" height="12" rx="3">
+<rect x="363" y="527" width="51" height="11" rx="3">
 </rect>
-<text x="388.5" y="531" text-anchor="middle">sklearn</text>
+<text x="388.5" y="535.5" text-anchor="middle">sklearn</text>
 </g>
 <rect x="348" y="529" width="636" height="90" rx="11" class="md-focus-ring">
 </rect>
