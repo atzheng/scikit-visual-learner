@@ -75,7 +75,17 @@ function LegendPanel() {
     host.append(list);
     return () => list.remove();
   }, []);
-  return <div ref={ref} className="md-legend diagram-legend" id="diagram-legend" />;
+  return (
+    <div
+      ref={ref}
+      className="md-legend diagram-legend"
+      id="diagram-legend"
+      // it scrolls and has nothing to focus inside
+      tabIndex={0}
+      role="group"
+      aria-label="Legend"
+    />
+  );
 }
 
 /** At most one layout per this long while a run streams (SPEC "Layout"). */
@@ -121,8 +131,6 @@ function FullDiagram({
   const step = useStore((s) => s.step);
   const setStep = useStore((s) => s.setStep);
   const selectedNode = useStore((s) => s.selection.node);
-  const showAll = useStore((s) => s.showAllObjects);
-  const setShowAll = useStore((s) => s.setShowAllObjects);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -498,15 +506,6 @@ function FullDiagram({
           title="Keep the boxes of the current step in view, at a readable size"
         >
           Follow
-        </button>
-        <button
-          type="button"
-          className="objects-toggle"
-          aria-pressed={showAll}
-          onClick={() => setShowAll(!showAll)}
-          title="Draw every object as a box, instead of folding unnamed one-use temporaries into small chips on their wires"
-        >
-          All objects
         </button>
         <button
           type="button"

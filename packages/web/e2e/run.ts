@@ -522,6 +522,11 @@ async function main(): Promise<void> {
         check((await page.getByRole('button', { name }).count()) === 0, `"${name}" is still there`);
       check((await page.getByRole('group', { name: 'View' }).count()) === 0, 'view switch shown');
       await runAndWait(page);
+      check(
+        (await page.getByRole('button', { name: 'All objects' }).count()) === 0,
+        '"All objects" is still there',
+      );
+      check((await page.locator('.diagram-tools').count()) === 0, 'an empty toolbar row is shown');
       await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
     });
 
