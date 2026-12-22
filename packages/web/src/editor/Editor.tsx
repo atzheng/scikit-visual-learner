@@ -4,6 +4,7 @@ import {
   historyKeymap,
   indentLess,
   indentMore,
+  isolateHistory,
 } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import {
@@ -545,7 +546,12 @@ export function Editor({ sites, runSource, onSiteAtCursor, controllerRef }: Edit
     const view = viewRef.current;
     if (!view) return;
     const doc = view.state.doc.toString();
-    if (doc !== source) view.dispatch({ changes: { from: 0, to: doc.length, insert: source } });
+    if (doc === source) return;
+    // Its own undo step, so one undo brings the previous code back and does not eat typing.
+    view.dispatch({
+      changes: { from: 0, to: doc.length, insert: source },
+      annotations: isolateHistory.of('full'),
+    });
   }, [source]);
 
   // Read-only while running: the run is of the source at Run time.

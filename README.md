@@ -72,6 +72,6 @@ Everything a course sets up lives in `packages/web/src/course.ts`:
 - **Datasets** (`DATASETS`): file names that the worker writes into Python's working directory at start, so `pd.read_csv("listings.csv")` works. To add one, put the CSV in `packages/web/public/datasets/` (the worker fetches `/datasets/<name>` from the page's own origin) and add its name to `DATASETS`. Keep each file small: it is downloaded by every student and stored in the service worker cache.
 - **Starter example** (`STARTER_EXAMPLE`): the program in the editor on first load. It is currently the synthetic `fixtures/programs/notebook.py`. To use your own, replace the import or the constant.
 
-Students can also upload their own CSVs with the Upload CSV button; those exist only in their browser tab.
+Students can also upload their own CSVs with the "Open code or CSV" button (which also opens `.py` and `.ipynb` files into the editor); those exist only in their browser tab.
 
 Example programs for tests live in `fixtures/programs/`. Each has a header comment saying what it exercises and what to expect. After adding or changing one, run `pnpm fixtures` and review the diff.
