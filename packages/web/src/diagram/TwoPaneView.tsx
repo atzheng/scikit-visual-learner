@@ -94,7 +94,8 @@ export function TwoPaneView({
   /** svl-qad: the zoom the student chose; null: fitted. It lasts, over steps, lines and runs, until Fit. */
   const userZoom = useRef<number | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [zoomSaid, setZoomSaid] = useState('');
+  /** The announcement; `n` counts presses, so that the same words are announced again. */
+  const [zoomSaid, setZoomSaid] = useState({ n: 0, text: '' });
   const latest = useRef({ onHoverEdge, onClickEdge });
   latest.current = { onHoverEdge, onClickEdge };
   const { openDocs, docsPanel } = useDocs();
@@ -270,12 +271,14 @@ export function TwoPaneView({
   }, []);
 
   // ---- zoom (svl-qad): the drawing scales, the plan does not
+  /** With nothing drawn there is no zooming: a level changed unseen would apply to the next run. */
+  const canZoom = mounted !== null && !nothingToDraw(mounted.model, mounted.log);
   /** Zoom to `k` (null: fit again), keeping the drawing under `at` where it is; else the current call in view. */
   const zoomTo = useCallback(
     (k: number | null, at?: Aim) => {
       const ctl = ctlRef.current;
       const sec = ctl?.stageEl.parentElement;
-      if (!ctl || !sec) return;
+      if (!ctl || !sec || !canZoom) return;
       // a card in flight was placed for the old zoom
       ctl.finish();
       const view = sec.getBoundingClientRect();
@@ -294,13 +297,13 @@ export function TwoPaneView({
       // the wheel and a pinch aim at a place; the buttons and keys do not
       if (!at) fitStage({ focus: true });
     },
-    [fitStage],
+    [fitStage, canZoom],
   );
   const zoomCommand = (cmd: ZoomKey) => {
+    if (!canZoom) return;
     zoomTo(cmd === 'fit' ? null : stepZoom(scale.current, cmd === 'in' ? 1 : -1));
-    setZoomSaid(
-      `${cmd === 'fit' ? 'Diagram fitted, zoom' : 'Zoom'} ${Math.round(scale.current * 100)}%`,
-    );
+    const text = `${cmd === 'fit' ? 'Diagram fitted, zoom' : 'Zoom'} ${Math.round(scale.current * 100)}%`;
+    setZoomSaid((was) => ({ n: was.n + 1, text }));
   };
   useZoomGestures(hostRef, () => scale.current, zoomTo);
   /** +, - and 0 while the diagram or its toolbar has the keyboard; never in the editor, which is outside. */
@@ -481,7 +484,7 @@ export function TwoPaneView({
         <ZoomControls
           level={zoomLevel}
           said={zoomSaid}
-          ready={mounted !== null}
+          ready={canZoom}
           onOut={() => zoomCommand('out')}
           onIn={() => zoomCommand('in')}
           onFit={() => zoomCommand('fit')}
@@ -489,7 +492,7 @@ export function TwoPaneView({
         {running && (
           <span className="run-status" role="status">
             <span className="spinner" aria-hidden="true" />
-            Running…
+            <span className="run-text">Running…</span>
           </span>
         )}
       </div>

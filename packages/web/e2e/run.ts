@@ -1542,6 +1542,113 @@ async function main(): Promise<void> {
       },
     );
 
+    await step('zoom: nothing to draw, repeated presses, a preview, a narrow toolbar', async () => {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const p = await open(c, base);
+      const level = () => p.getByTestId('zoom-level').textContent();
+      const button = (name: string) =>
+        p.locator('.diagram-tools').getByRole('button', { name, exact: true });
+      // a script string: the number of ctrl + wheel events left to the browser, and of announcements
+      await p.evaluate(`(() => {
+        window.__zoomed = 0;
+        window.__said = 0;
+        window.addEventListener('wheel', (e) => { if (e.ctrlKey && !e.defaultPrevented) window.__zoomed++; });
+        new MutationObserver(() => window.__said++).observe(
+          document.querySelector('.zoom-controls [role="status"]'),
+          { childList: true, subtree: true, characterData: true });
+      })()`);
+      const ctrlWheel = async (over: string) => {
+        const box = await p.locator(over).first().boundingBox();
+        check(box, `no ${over}`);
+        await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await p.keyboard.down('Control');
+        await p.mouse.wheel(0, 100);
+        await p.keyboard.up('Control');
+        await p.evaluate(
+          'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+        );
+        check(
+          (await p.evaluate('window.__zoomed')) === 0,
+          `ctrl + wheel over ${over} zooms the page`,
+        );
+      };
+
+      // nothing to draw: no zooming, by button, key or wheel
+      await setSource(p, 'pass\n');
+      await runAndWait(p);
+      await p.getByTestId('nothing-to-draw').waitFor({ timeout: 5000 });
+      for (const name of ['Zoom in', 'Zoom out', 'Fit'])
+        check(
+          (await button(name).getAttribute('aria-disabled')) === 'true',
+          `${name} is live with nothing drawn`,
+        );
+      await button('Zoom in').click({ force: true });
+      await p.keyboard.press('-');
+      await ctrlWheel('.twopane-host');
+      check(
+        (await level())?.includes('100%'),
+        `with nothing drawn the level became ${await level()}`,
+      );
+
+      // the same words are announced again
+      await setSource(p, program('notebook.py'));
+      await runToEnd(p);
+      await gotoStep(p, (await stepCount(p)).m - 2);
+      await settle(p);
+      check((await level())?.includes('100%'), `the next run opened at ${await level()}`);
+      const said = () => p.evaluate('window.__said') as Promise<number>;
+      await button('Fit').click();
+      await ctrlWheel('.md-twopane .md-stage');
+      const before = await said();
+      await button('Fit').click();
+      await p.waitForFunction(`window.__said > ${before}`, undefined, { timeout: 5000 });
+
+      // a pinned preview over the diagram
+      let at: { x: number; y: number } | null = null;
+      for (let k = 0; k < 8 && !at; k++) at = await pointOnEdge(p, k);
+      check(at, 'no wire is in view');
+      await p.mouse.move(at.x, at.y);
+      await p.mouse.click(at.x, at.y);
+      await p.locator('.pv-popover.pinned').waitFor({ timeout: 5000 });
+      await ctrlWheel('.pv-popover.pinned');
+      await p.keyboard.press('Escape');
+
+      // zoomed and scrolled, nothing of the drawing shows above or beside the sentence
+      for (let i = 0; i < 12 && !(await level())?.includes('300%'); i++)
+        await button('Zoom in').click();
+      const bare = (await p.evaluate(`(() => {
+        const sec = document.querySelector('.md-twopane .md-stage');
+        sec.scrollTo(200, 200);
+        const s = sec.getBoundingClientRect(), head = sec.querySelector('.stage-head');
+        const h = head.getBoundingClientRect();
+        const right = s.left + sec.clientLeft + sec.clientWidth;
+        return [[s.left + 12, s.top + 3], [right - 3, s.top + 12], [right - 3, h.bottom - 3]]
+          .filter(([x, y]) => !head.contains(document.elementFromPoint(x, y))).length;
+      })()`)) as number;
+      check(bare === 0, `the drawing shows beside the sentence at ${bare} of 3 points`);
+      await shot(p, '14-zoom-300-head');
+
+      // the narrowest diagram: the toolbar keeps one row and its width while a run goes
+      await p.setViewportSize({ width: 768, height: 1024 });
+      const divider = p.getByRole('separator', { name: 'Resize code and diagram' });
+      await divider.focus();
+      for (let i = 0; i < 40; i++) await p.keyboard.press('ArrowRight');
+      const tools = () =>
+        p
+          .locator('.diagram-tools')
+          .evaluate((e) => [e.clientHeight, e.scrollWidth - e.clientWidth, e.clientWidth]);
+      const [idle = 0] = await tools();
+      await setSource(p, 'while True:\n    pass\n');
+      await runButton(p).click();
+      await p.locator('.run-status').waitFor({ timeout: 5000 });
+      const [busy = 0, over = 0, width = 0] = await tools();
+      await shot(p, '15-toolbar-768');
+      check(over <= 0, `the toolbar of ${width} px overflows by ${over} px`);
+      check(busy === idle, `the toolbar went from ${idle} to ${busy} px when the run started`);
+      await stopButton(p).click();
+      await c.close();
+    });
+
     await step('no request left the page origin', async () => {
       check(offOrigin.length === 0, `requests off origin: ${[...new Set(offOrigin)].join(', ')}`);
     });

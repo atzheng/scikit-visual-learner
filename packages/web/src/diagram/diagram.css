@@ -6,6 +6,7 @@
 }
 
 .diagram-tools {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -44,7 +45,20 @@
   color: var(--muted);
 }
 
-.spinner {
+/* a narrow diagram: the spinner alone (the words are still read), so that the toolbar keeps one row */
+@container (max-width: 360px) {
+  .run-status .run-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* over the loading screen's `.spinner` (app.css) */
+.run-status .spinner {
   width: 12px;
   height: 12px;
   border: 2px solid var(--border);
@@ -203,7 +217,15 @@
   background: var(--md-bg, var(--surface));
 }
 .stage-head .step-summary {
-  margin: 0 0 6px;
+  margin: 0;
+}
+/* zoomed and scrolled, the drawing passes under the sentence: its background covers the stage's 8px padding
+   (theme.css) above and beside it too */
+.twopane-host .md-stage > .stage-head {
+  top: -8px;
+  left: -8px;
+  margin: -8px -8px 0;
+  padding: 8px 8px 6px;
 }
 
 /* a wide pane (800px and up): the stage on the left and the shelf on the right, each the full pane height; below that they stack (above) */

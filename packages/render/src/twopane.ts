@@ -2659,12 +2659,13 @@ export async function mountTwoPane(
         }
         let stageRect: Rect | null = null;
         const r = st ? st.item.rect : isBox ? boxRect : null;
+        const k = zoomOf(canvas); // the plan is in the canvas's own units
         if (r && where === 'stage')
           stageRect = {
-            x: canvasAt.left - base.left + r.x - CARD_PAD.l,
-            y: canvasAt.top - base.top + r.y - CARD_PAD.t,
-            w: r.w + CARD_PAD.l + CARD_PAD.r,
-            h: r.h + CARD_PAD.t + CARD_PAD.b,
+            x: canvasAt.left - base.left + (r.x - CARD_PAD.l) * k,
+            y: canvasAt.top - base.top + (r.y - CARD_PAD.t) * k,
+            w: (r.w + CARD_PAD.l + CARD_PAD.r) * k,
+            h: (r.h + CARD_PAD.t + CARD_PAD.b) * k,
           };
         out.push({
           key: c.key,

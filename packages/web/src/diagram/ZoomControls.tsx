@@ -60,7 +60,7 @@ export function ZoomControls({
   onFit,
 }: {
   level: number;
-  said: string;
+  said: { n: number; text: string };
   ready: boolean;
   onOut(): void;
   onIn(): void;
@@ -104,7 +104,8 @@ export function ZoomControls({
         Fit
       </button>
       <span className="visually-hidden" role="status">
-        {said}
+        {/* a new node at every press: the same words are read again */}
+        <span key={said.n}>{said.text}</span>
       </span>
     </div>
   );
