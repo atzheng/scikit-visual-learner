@@ -218,8 +218,11 @@ export function TwoPaneView({
           sec.scrollLeft;
         const top = base + f.y * k;
         const bottom = base + (f.y + f.h) * k;
-        const left = baseX + f.x * k;
-        const right = baseX + (f.x + f.w) * k;
+        // too wide with its cards: the call's own box is what must be seen
+        const box = ctl.plan?.calls?.find((c) => c.current)?.rect;
+        const across = box && f.w * k > sec.clientWidth - 24 ? box : f;
+        const left = baseX + across.x * k;
+        const right = baseX + (across.x + across.w) * k;
         if (sec.scrollHeight > sec.clientHeight) {
           const view = sec.clientHeight - head;
           if (top < sec.scrollTop + head || bottom > sec.scrollTop + sec.clientHeight)
@@ -232,7 +235,7 @@ export function TwoPaneView({
           sec.scrollWidth > sec.clientWidth &&
           (left < sec.scrollLeft || right > sec.scrollLeft + sec.clientWidth)
         )
-          sec.scrollLeft = Math.max(0, right - sec.clientWidth + 12);
+          sec.scrollLeft = Math.max(0, Math.min(right - sec.clientWidth + 12, left - 12));
       }
     }
     // a few px of blank under the last card is not "more": the cue needs real hidden content

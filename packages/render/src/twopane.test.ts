@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { buildGraph, lineStageAt, shelfAt, stageAt, stateAt, valueCards } from '@machines/log';
 import type { EventLog, GraphModel, StageParticipant } from '@machines/log';
 import {
@@ -959,7 +959,8 @@ describe('a line keeps every call on the stage (svl-qol)', () => {
     const read = stepOf(model, log, /^read_csv$/);
     const drop = stepOf(model, log, /\.dropna$/);
     tp!.setStep(read);
-    expect(tp!.plan!.calls ?? []).toHaveLength(0); // one call: the single-call layout
+    // the line's first step: one call, standing where the whole line's plan puts it
+    expect(tp!.plan!.calls).toHaveLength(1);
     tp!.setStep(drop);
     const plan = tp!.plan!;
     expect(plan.calls!.map((c) => [c.node, c.current])).toEqual([
@@ -1022,48 +1023,68 @@ describe('a line keeps every call on the stage (svl-qol)', () => {
     expect(plan.items.filter((i) => i.participant.role === 'owner')).toHaveLength(1);
   });
 
-  test('no wire of a multi-call line crosses a card or box it does not start or end at', async () => {
+  test('no wire crosses a card, box or argument card it does not start or end at, and no wire label covers one', async () => {
     let checked = 0;
+    const bad: string[] = [];
     for (const name of names) {
       const { model } = await open(name);
       for (let s = 1; s <= model.steps.length; s++) {
         tp!.setStep(s);
         const plan = tp!.plan;
-        if (!plan?.calls) continue;
-        const callRect = new Map(plan.calls.map((c) => [`box#${c.call}`, c.rect]));
+        if (!plan?.box) continue;
+        const calls = plan.calls ?? [
+          { call: -1, rect: plan.box, nested: plan.nested, calleeBox: plan.calleeBox },
+        ];
+        const tagOf = (c: { call: number }): string => (c.call < 0 ? 'box' : `box#${c.call}`);
+        const callRect = new Map(calls.map((c) => [tagOf(c), c.rect]));
         const inside = (a: Rect, b: Rect): boolean =>
           a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
-        const rects: { id: string; r: Rect; nested: Rect | null }[] = [
-          ...plan.items.map((i) => ({ id: i.key, r: i.rect, nested: null })),
-          ...plan.calls
-            .filter((c) => !c.nested)
-            .map((c) => ({ id: `box#${c.call}`, r: c.rect, nested: null })),
+        const rects: { id: string; r: Rect }[] = [
+          ...plan.items.map((i) => ({ id: i.key, r: i.rect })),
+          ...calls
+            .filter((c) => !c.nested && !c.calleeBox)
+            .map((c) => ({ id: tagOf(c), r: c.rect })),
+          ...(plan.valuesAll ?? (plan.values ? [plan.values] : [])).map((v, k) => ({
+            id: `values ${k}`,
+            r: v as Rect,
+          })),
         ];
+        const hits = (r: Rect, x0: number, y0: number, x1: number, y1: number): boolean =>
+          x1 > r.x + 1 && x0 < r.x + r.w - 1 && y1 > r.y + 1 && y0 < r.y + r.h - 1;
         for (const w of plan.wires) {
           checked++;
           const ends = new Set([w.from, w.to]);
-          // a wire into a method box nested in an owner's card may cross that card
+          // a wire into a method box nested in an owner's card may cross that card (and only there)
           const hosts = [...ends]
             .map((e) => callRect.get(e))
             .filter((r): r is Rect => r !== undefined);
+          const own = (id: string, r: Rect): boolean =>
+            ends.has(id) || hosts.some((h) => inside(h, r));
           for (const { id, r } of rects) {
-            if (ends.has(id) || hosts.some((h) => inside(h, r))) continue;
+            if (own(id, r)) continue;
             for (let k = 1; k < w.points.length; k++) {
               const [ax, ay] = w.points[k - 1]!;
               const [bx, by] = w.points[k]!;
-              const hit =
-                Math.max(ax, bx) > r.x + 1 &&
-                Math.min(ax, bx) < r.x + r.w - 1 &&
-                Math.max(ay, by) > r.y + 1 &&
-                Math.min(ay, by) < r.y + r.h - 1;
-              if (hit) throw new Error(`${name} step ${s}: wire ${w.from}>${w.to} crosses ${id}`);
+              if (hits(r, Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)))
+                bad.push(`${name} ${s}: wire ${w.from}>${w.to} crosses ${id}`);
             }
           }
+          const l = w.label;
+          if (!l || !(l.type || l.name)) continue;
+          const width = l.type.length * 6.6 + l.name.length * 6 + (l.type && l.name ? 4 : 0);
+          const x = l.anchor === 'end' ? l.x - width : l.x;
+          if (x < 0 || x + width > plan.width + 1 || l.y < 9 || l.y > plan.height)
+            bad.push(`${name} ${s}: label of ${w.from}>${w.to} off the canvas`);
+          // the text's box, a little inside the 11px line
+          for (const { id, r } of rects)
+            if (!hosts.some((h) => inside(h, r)) && hits(r, x + 1, l.y - 7, x + width - 1, l.y))
+              bad.push(`${name} ${s}: label of ${w.from}>${w.to} covers ${id}`);
         }
       }
     }
-    expect(checked).toBeGreaterThan(20);
-  }, 120000);
+    expect(bad.slice(0, 12)).toEqual([]);
+    expect(checked).toBeGreaterThan(200);
+  }, 240000);
 
   test('an owner that an earlier call used as an input keeps every call on the stage', async () => {
     const { model, log } = await open('edge_reserved');
@@ -2145,4 +2166,55 @@ describe('the box under the editor cursor (svl-sft)', () => {
     expect(hovered(host)).toEqual([]);
     expect(log.events.length).toBeGreaterThan(0);
   });
+});
+
+describe('review of the left-to-right layout (svl-waq)', () => {
+  test('a method that takes its own owner gets a box of its own, and nothing throws', async () => {
+    const error = vi.spyOn(console, 'error');
+    const { model, log } = await open('edge_self_arg');
+    const seen = new Map<string, boolean>();
+    for (let s = 1; s <= model.steps.length; s++) {
+      tp!.setStep(s);
+      const st = stageAt(model, log, s);
+      const n = model.nodes.find((x) => x.id === st?.node);
+      if (n?.kind !== 'call' || !/\.(add|corr|dot|merge)$/.test(n.name)) continue;
+      const plan = tp!.plan!;
+      const owner = st!.participants.find((p) => p.role === 'owner');
+      const cur = plan.calls?.find((c) => c.current);
+      // the same object as owner and argument: a box of its own, wired from the one card
+      if (st!.participants.some((p) => p.role === 'input' && p.object === owner?.object)) {
+        expect(cur?.nested ?? plan.nested ?? false).toBe(false);
+        const tag = cur ? `box#${cur.call}` : 'box';
+        expect(plan.wires.some((w) => w.to === tag && w.edge === null)).toBe(true);
+        seen.set(n.name, true);
+      }
+      expect(tp!.card(st!.node)).not.toBeNull();
+    }
+    expect([...seen.keys()].length).toBeGreaterThanOrEqual(4); // add, corr, dot, merge
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  test('cards already shown stay where they are while a line runs', async () => {
+    let compared = 0;
+    for (const name of names) {
+      const { model, log } = await open(name);
+      let before = new Map<string, Rect>();
+      for (let s = 1; s <= model.steps.length; s++) {
+        tp!.setStep(s);
+        const line = lineStageAt(model, log, s);
+        const now = new Map((tp!.plan?.items ?? []).map((i) => [i.key, i.rect]));
+        if (line && line.first < s)
+          for (const [k, r] of before) {
+            const after = now.get(k);
+            if (!after) continue;
+            compared++;
+            if (after.x !== r.x || after.y !== r.y)
+              throw new Error(`${name} step ${s}: ${k} moved`);
+          }
+        before = now;
+      }
+    }
+    expect(compared).toBeGreaterThan(100);
+  }, 240000);
 });

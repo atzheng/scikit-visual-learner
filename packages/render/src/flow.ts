@@ -13,7 +13,7 @@ export interface FlowRect extends FlowSize {
 }
 export interface FlowNode extends FlowSize {
   id: string;
-  /** A block over the box (the call's inline values). */
+  /** A block over the box (the call's inline values); under it when the box itself stands under another. */
   above?: FlowSize | null;
   /** A line of text under the box (the call's name on a callee card). */
   below?: FlowSize | null;
@@ -138,13 +138,18 @@ function layoutMode(nodes: FlowNode[], links: FlowLink[], mode: FlowMode): FlowL
         outgoing.set(l.from, (outgoing.get(l.from) ?? 0) + 1);
       }
     }
+    const parents = new Set<string>();
     links.forEach((l, i) => {
       if (l.to === null || incoming.get(l.to) !== 1) return;
+      // a box with a block goes one way only: the block is on the side that no arrow uses
+      if (byId.get(l.to)!.above && parents.has(l.to)) return;
+      if (byId.get(l.from)!.above && stackedUnder.has(l.from)) return;
       const made = l.product === true && !byId.get(l.from)!.noStack && products.get(l.from) === 1;
       const used = mode === 'chain' && l.input === true && outgoing.get(l.from) === 1;
       if (!made && !used) return;
       if (made && mode === 'mid' && !outgoing.has(l.to)) return;
       stackedUnder.set(l.to, l.from);
+      parents.add(l.from);
       stacked.add(i);
     });
   }
@@ -171,14 +176,20 @@ function layoutMode(nodes: FlowNode[], links: FlowLink[], mode: FlowMode): FlowL
       const m = byId.get(id)!;
       u.w = Math.max(u.w, m.w, m.above?.w ?? 0, m.below?.w ?? 0);
       if (u.parts.length) u.h += FLOW.stackGap;
-      if (m.above) u.h += m.above.h + FLOW.attachGap;
+      const under = stackedUnder.has(id);
+      if (m.above && !under) u.h += m.above.h + FLOW.attachGap;
       const part = { node: m, x: 0, y: u.h };
       u.parts.push(part);
       partOf.set(id, part);
       unitOf.set(id, u);
       u.h += m.h;
       if (m.below) u.h += m.below.h;
+      if (m.above && under) u.h += FLOW.attachGap + m.above.h;
     }
+    // room for the text beside an arrow, which starts at the middle of the column
+    for (const i of stacked)
+      if (unitOf.get(links[i]!.from) === u && links[i]!.labelW)
+        u.w = Math.max(u.w, 2 * (links[i]!.labelW + 6));
     for (const p of u.parts) p.x = (u.w - p.node.w) / 2;
     units.push(u);
   }
@@ -328,7 +339,9 @@ function layoutMode(nodes: FlowNode[], links: FlowLink[], mode: FlowMode): FlowL
       if (n.above)
         above.set(n.id, {
           x: left + (u.w - n.above.w) / 2,
-          y: r.y - FLOW.attachGap - n.above.h,
+          y: stackedUnder.has(n.id)
+            ? r.y + r.h + (n.below?.h ?? 0) + FLOW.attachGap
+            : r.y - FLOW.attachGap - n.above.h,
           w: n.above.w,
           h: n.above.h,
         });

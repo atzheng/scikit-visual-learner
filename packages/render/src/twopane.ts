@@ -3,6 +3,7 @@
 // between them). Framework-free. The layout of the stage is a pure function (`planStage`); `mountTwoPane`
 // builds the DOM. Each object card is one stable element that moves between its shelf slot and the stage.
 import {
+  lineEnd,
   lineStageAt,
   reprTruncated,
   shelfAt,
@@ -26,7 +27,7 @@ import type {
   Token,
 } from '@machines/log';
 import type { ELK } from 'elkjs/lib/elk-api';
-import { layoutFlow } from './flow';
+import { FLOW, layoutFlow } from './flow';
 import type { FlowLink, FlowNode } from './flow';
 import { layout, typeText } from './layout';
 import type { Laid, LaidNode, Measure } from './layout';
@@ -127,7 +128,7 @@ export interface StagePlan {
   /** svl-u3v: the call box is the callee's own card (an item with role `callee`), not a card of its own. */
   calleeBox?: true;
   /** Text drawn beside a callee card: the call's name (`read_csv` on the `pd` card). Canvas coordinates. */
-  callLabels?: { x: number; y: number; text: string }[];
+  callLabels?: { x: number; y: number; text: string; call?: number }[];
   /** Nested layouts: the method boxes, one per call, in call order. */
   boxes?: Rect[];
   /** Line groups (svl-qol, `planLine`): every call drawn, in call order; `box` is the current one's. */
@@ -478,7 +479,8 @@ function planCalls(
       rect = c.nested!.rect;
     } else {
       box = tag;
-      const bs = c.box!;
+      // a method that leaves its owner's card needs a box of its own: without a laid one, its size in the card
+      const bs = c.box ?? { w: c.nested!.rect.w, h: c.nested!.rect.h };
       calleeP = bs.callee ? stage.participants.find((p) => p.role === 'callee') : undefined;
       const label =
         calleeP && bs.label ? { w: Math.ceil(bs.label.length * 7.2) + 16, h: 18 } : null;
@@ -583,7 +585,7 @@ function planCalls(
   const callLabels = calls.flatMap((c, i) => {
     const at = flow.below.get(places[i]!.node);
     return at && places[i]!.inner === null && c.box?.label
-      ? [{ x: at.x + 8, y: at.y + at.h / 2 + 1, text: c.box.label }]
+      ? [{ x: at.x + 8, y: at.y + at.h / 2 + 1, text: c.box.label, call: c.index }]
       : [];
   });
   return {
@@ -706,6 +708,71 @@ export function planLine(
   if (p.calls!.some((c) => c.calleeBox)) p.calleeBox = true;
   if (p.calls![p.calls!.length - 1]!.nested) p.nested = true;
   return p;
+}
+
+/**
+ * The first `n` calls of a planned line (svl-waq): what has run, where it stands in the plan of the whole line,
+ * so no card moves as the line runs. A call's nesting and stubs depend only on earlier calls, so these are the
+ * cards and wires that planning the `n` calls alone would give. The canvas is the whole line's where that still
+ * reads at `FLOW.goodZoom` in the `pane`; else it is cut back to that size, or to what is shown if that is more,
+ * so the first steps of a long line are not drawn tiny (the zoom then changes as the line grows; positions do not).
+ */
+export function planPart(
+  plan: StagePlan,
+  line: LineStageModel,
+  n: number,
+  mergedOf: (p: StageParticipant) => boolean,
+  pane: Size = STAGE_PANE,
+): StagePlan {
+  if (!plan.calls || n >= plan.calls.length) return plan;
+  const shown = new Set(
+    line.calls.slice(0, n).flatMap((c) => c.stage.participants.map((p) => cardKey(p, mergedOf(p)))),
+  );
+  const calls = plan.calls
+    .filter((c) => c.call < n)
+    .map((c) => ({ ...c, current: c.call === n - 1 }));
+  const cur = calls[calls.length - 1]!;
+  const values = (plan.valuesAll ?? []).filter((v) => v.call! < n);
+  const items = plan.items.filter((i) => shown.has(i.key));
+  const wires = plan.wires.filter((w) => w.call! < n);
+  const callLabels = (plan.callLabels ?? []).filter((l) => l.call! < n);
+  // how far what is shown reaches
+  const rects = [...items.map((i) => i.rect), ...calls.map((c) => c.rect), ...values];
+  const xs = [
+    ...rects.map((r) => r.x + r.w),
+    ...wires.flatMap((w) => w.points.map(([x]) => x)),
+    ...wires.map((w) =>
+      w.label && w.label.anchor === 'start'
+        ? w.label.x + labelWidth(w.label.type, w.label.name)
+        : 0,
+    ),
+    ...callLabels.map((l) => l.x + l.text.length * 7.2 + 16),
+  ];
+  const ys = [
+    ...rects.map((r) => r.y + r.h),
+    ...wires.flatMap((w) => w.points.map(([, y]) => y)),
+    ...callLabels.map((l) => l.y + 8),
+  ];
+  const cut = (full: number, used: number[], room: number): number =>
+    Math.min(
+      full,
+      Math.max(Math.ceil(Math.max(...used)) + FLOW.margin, Math.floor(room / FLOW.goodZoom)),
+    );
+  const part: StagePlan = {
+    width: cut(plan.width, xs, pane.w),
+    height: cut(plan.height, ys, pane.h),
+    box: cur.rect,
+    items,
+    wires,
+    values: values[values.length - 1] ?? null,
+    valuesAll: values,
+    callLabels,
+    boxes: plan.boxes!.slice(0, n),
+    calls,
+  };
+  if (calls.some((c) => c.calleeBox)) part.calleeBox = true;
+  if (cur.nested) part.nested = true;
+  return part;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1571,20 +1638,33 @@ export async function mountTwoPane(
         return boxSize(sg.node);
       };
       // svl-qol: every call of the line that has run stays; a line of one call is laid out as before
-      const planOpts: StageOptions = {
-        pane: opts.pane?.(shelfW) ?? null,
-        nameOf: (p) => {
-          const n = byId.get(p.node);
-          return p.kind === 'instance' && n?.kind === 'instance'
-            ? (n.varName ?? n.className)
-            : (p.param ?? '');
-        },
-      };
-      if (line && line.calls.length > 1)
-        plan = planLine(line, sizeOf, boxOf, (sg) => nestedFor(sg), merged, log, planOpts);
-      if (!plan) {
-        const inner = nestedFor(stage);
-        plan = planStage(stage, sizeOf, inner ? null : boxOf(stage), merged, log, inner, planOpts);
+      // svl-waq: a line is planned as far as it is known to run, and shown as far as it has run
+      const end = line ? lineEnd(model, log, current) : current;
+      const whole = end > current ? lineStageAt(model, log, end) : line;
+      try {
+        const planOpts: StageOptions = {
+          pane: opts.pane?.(shelfW) ?? null,
+          nameOf: (p) => {
+            const n = byId.get(p.node);
+            return p.kind === 'instance' && n?.kind === 'instance'
+              ? (n.varName ?? n.className)
+              : (p.param ?? '');
+          },
+        };
+        const planOf = (l: LineStageModel): StagePlan | null =>
+          planLine(l, sizeOf, boxOf, (sg) => nestedFor(sg), merged, log, planOpts);
+        // svl-qol: every call of the line that has run stays; a line of one call is laid out as before
+        if (line && whole && whole.calls.length > 1) {
+          const all = planOf(whole);
+          if (all)
+            plan = planPart(all, whole, line.calls.length, merged, planOpts.pane ?? undefined);
+          else if (line.calls.length > 1) plan = planOf(line);
+        }
+        plan ??= planStage(stage, sizeOf, boxOf(stage), merged, log, nestedFor(stage), planOpts);
+      } catch (e) {
+        // a layout bug must not take the page down: the step's cards in one row, without boxes or wires
+        console.error('The stage could not be laid out', e);
+        plan = planStage(stage, sizeOf, null, merged, log);
       }
       for (const it of plan.items)
         onStage.set(it.key, { card: stageCardOf(it.participant), item: it });
@@ -2464,7 +2544,7 @@ export async function mountTwoPane(
       blk.setAttribute('role', 'list');
       blk.setAttribute(
         'aria-label',
-        b.call !== undefined && lineNow
+        b.call !== undefined && lineNow && lineNow.calls.length > 1
           ? `Values, call ${b.call + 1} of ${lineNow.calls.length}`
           : 'Values',
       );

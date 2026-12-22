@@ -1817,6 +1817,88 @@ exports[`stageAt and shelfOrder on the golden fixtures > edge_reserved 2`] = `
 ]
 `;
 
+exports[`stageAt and shelfOrder on the golden fixtures > edge_self_arg 1`] = `
+[
+  "0: -",
+  "1: L3 import np [created:import np]",
+  "2: L4 import pd [created:import pd]",
+  "3: L6 DataFrame [callee:import pd created:df@out:0] {input:data={"a": [1, 2, 3]}}",
+  "4: L7 DataFrame.add [owner:df input:df@in:other created:total@out:0]",
+  "5: L8 expr [input:df created:s]",
+  "6: L9 Series.corr [owner:s input:s@in:other output:val:c:0@out:0]",
+  "7: L10 arange [callee:import np created:a@out:0] {input:start_or_stop=3}",
+  "8: L11 ndarray.dot [owner:a input:a@in:other output:val:d:0@out:0]",
+  "9: L12 DataFrame.merge [owner:df input:df@in:right created:m@out:0] {input:on="a"}",
+  "10: L13 DataFrame.add [owner:df input:df@in:other output:chip(DF)@out:0]",
+  "11: L13 DataFrame.add [input:chip(DF)@in:self input:df@in:other created:twice@out:0]",
+]
+`;
+
+exports[`stageAt and shelfOrder on the golden fixtures > edge_self_arg 2`] = `
+[
+  [
+    "import",
+    "m:65f47k.0.j7c76b",
+    0,
+    1,
+  ],
+  [
+    "import",
+    "m:6w14qy.0.lg6rbl",
+    1,
+    1,
+  ],
+  [
+    "instance",
+    "i:s6cl14.0",
+    2,
+    1,
+  ],
+  [
+    "instance",
+    "i:4a8fgl.0",
+    3,
+    1,
+  ],
+  [
+    "instance",
+    "i:1uhtww7.0",
+    4,
+    1,
+  ],
+  [
+    "value",
+    "val:c:0",
+    5,
+    1,
+  ],
+  [
+    "instance",
+    "i:1o8scqb.0",
+    6,
+    1,
+  ],
+  [
+    "value",
+    "val:d:0",
+    7,
+    1,
+  ],
+  [
+    "instance",
+    "i:v1k68h.0",
+    8,
+    1,
+  ],
+  [
+    "instance",
+    "i:1nyj11x.0",
+    10,
+    1,
+  ],
+]
+`;
+
 exports[`stageAt and shelfOrder on the golden fixtures > edge_store 1`] = `
 [
   "0: -",
