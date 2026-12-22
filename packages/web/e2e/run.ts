@@ -1170,6 +1170,55 @@ async function main(): Promise<void> {
       await c.close();
     });
 
+    await step('a divider dragged slowly lays the line out again for the new width', async () => {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const p = await open(c, base);
+      await setSource(
+        p,
+        [
+          'from sklearn.pipeline import Pipeline',
+          'from sklearn.preprocessing import StandardScaler',
+          'from sklearn.svm import SVC',
+          'pipe = Pipeline([("scaler", StandardScaler()), ("svc", SVC())])',
+          '',
+        ].join('\n'),
+      );
+      await runToEnd(p);
+      await settle(p);
+      const places = () =>
+        p
+          .locator('.md-card')
+          .evaluateAll((l) =>
+            l.map((e) => e.getBoundingClientRect()).map((r) => [r.x, r.y].map(Math.round).join()),
+          );
+      const before = await places();
+      const at = await p.getByRole('separator', { name: 'Resize code and diagram' }).boundingBox();
+      check(at, 'no divider');
+      const y = at.y + at.height / 2;
+      await p.mouse.move(at.x + 3, y);
+      await p.mouse.down();
+      for (let x = at.x + 3; x < 1000; x += 4) {
+        await p.mouse.move(x, y);
+        await p.evaluate('new Promise((r) => requestAnimationFrame(() => r()))');
+      }
+      await p.mouse.up();
+      await settle(p);
+      const dragged = await places();
+      check(dragged.join(' ') !== before.join(' '), 'the drag moved nothing');
+      // a step away and back plans from scratch: the drag must have ended with the same drawing
+      const { m } = await stepCount(p);
+      await gotoStep(p, m - 1);
+      await settle(p);
+      await gotoStep(p, m);
+      await settle(p);
+      const fresh = await places();
+      check(
+        dragged.join(' ') === fresh.join(' '),
+        `${dragged.join(' ')} is not ${fresh.join(' ')}`,
+      );
+      await c.close();
+    });
+
     await step('no request left the page origin', async () => {
       check(offOrigin.length === 0, `requests off origin: ${[...new Set(offOrigin)].join(', ')}`);
     });

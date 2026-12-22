@@ -289,7 +289,8 @@ export function TwoPaneView({
       const ctl = ctlRef.current;
       const changed =
         now && planned && (Math.abs(now.w - planned.w) > 8 || Math.abs(now.h - planned.h) > 8);
-      planned = now;
+      // kept until the next plan: a divider dragged slowly moves only a few px per event
+      if (changed || !planned) planned = now;
       if (changed && ctl) ctl.setStep(ctl.step, { fit: () => fitStage({ focus: true }) });
       else fitStage();
     });
