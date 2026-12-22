@@ -49,10 +49,10 @@ describe('the list', () => {
 
   it('a document updates only its own entry, and a sixth drops the oldest', () => {
     let list: Work[] = [];
-    let a = fresh();
-    ({ list, doc: a } = save(list, a, 'a1'));
+    const first = save(list, fresh(), 'a1');
+    list = first.list;
     ({ list } = save(list, fresh(), 'b'));
-    ({ list, doc: a } = save(list, a, 'a2'));
+    ({ list } = save(list, first.doc, 'a2'));
     expect(list.map((w) => w.source)).toEqual(['a2', 'b']);
     for (const t of ['c', 'd', 'e', 'f']) ({ list } = save(list, fresh(), t));
     expect(list.map((w) => w.source)).toEqual(['f', 'e', 'd', 'c', 'a2']);
@@ -60,9 +60,8 @@ describe('the list', () => {
   });
 
   it('merges identical texts and then never overwrites the merged entry', () => {
-    let list = save([], fresh(), 'same').list;
-    let doc = fresh();
-    ({ list, doc } = save(list, doc, 'other'));
+    const other = save(save([], fresh(), 'same').list, fresh(), 'other');
+    let { list, doc } = other;
     ({ list, doc } = save(list, doc, 'same'));
     expect(list.map((w) => w.source)).toEqual(['same']);
     ({ list } = save(list, doc, 'typed on'));
@@ -70,9 +69,9 @@ describe('the list', () => {
   });
 
   it('leaves an entry another tab has changed', () => {
-    let { list, doc } = save([], fresh(), 'mine');
-    ({ list } = save(list, { id: doc.id, last: 'mine' }, 'theirs'));
-    ({ list, doc } = save(list, doc, 'mine more'));
+    const { list: before, doc } = save([], fresh(), 'mine');
+    let { list } = save(before, { id: doc.id, last: 'mine' }, 'theirs');
+    ({ list } = save(list, doc, 'mine more'));
     expect(list.map((w) => w.source)).toEqual(['mine more', 'theirs']);
   });
 
