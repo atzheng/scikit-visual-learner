@@ -274,6 +274,11 @@ export interface MethodDocTarget {
   name: string;
   /** The last part of `name` is an attribute (a parameter, a fitted attribute or a property), not a method (svl-3du). */
   attr?: boolean;
+  /**
+   * The `import` or `def` site that bound the target. An import block has `module: null` and the bound name
+   * here; the app reads the imported path (or a definition's line) from the site.
+   */
+  site?: number;
 }
 
 const objKey = (t: Token): string => {
@@ -369,26 +374,50 @@ export function methodDocTarget(
   const known = SUMMARY_CLASSES[inst.className];
   if (known) return { module: known.module, name: `${known.name}.${method}` };
   let module: string | null = null;
+  let site: number | undefined;
   const creator = model.nodes.find((n) => n.id === inst.createdBy);
-  if (creator?.kind === 'call' && creator.name === inst.className) module = creator.module;
+  if (creator?.kind === 'call' && creator.name === inst.className) {
+    module = creator.module;
+    site = calleeDefSite(model, creator);
+  }
   if (module === null)
     module =
       modelIndex(model)
         .kids.get(inst.id)
         ?.find((c) => c.module)?.module ?? null;
-  return { module, name: `${inst.className}.${method}` };
+  const target = { module, name: `${inst.className}.${method}` };
+  return site === undefined ? target : { ...target, site };
+}
+
+/** The site of the student `def` / `class` that every execution of a call certainly ran, if there is one. */
+function calleeDefSite(model: GraphModel, node: CallNode): number | undefined {
+  const callees = new Set(node.executions.map((e) => e.callee));
+  if (callees.size !== 1) return undefined;
+  const [id] = callees;
+  const def = model.nodes.find((n) => n.id === id);
+  return def?.kind === 'def' && def.name === node.name ? def.site : undefined;
 }
 
 /**
  * What to document for a box: a call box documents its callee (a method box is `Owner.method`), an
- * instance box its class (module from its constructor box). Null for boxes with no docs (expression,
- * store, source) (svl-3ms).
+ * instance box its class (module from its constructor box), an import block what was imported and a
+ * definition block the student's function or class. Null for boxes with no docs (most expressions,
+ * stores, sources) (svl-3ms).
  */
 export function nodeDocTarget(model: GraphModel, node: GNode): MethodDocTarget | null {
-  if (node.kind === 'call') return { module: node.module, name: node.name };
+  if (node.kind === 'call') {
+    const site = node.module === '__main__' ? calleeDefSite(model, node) : undefined;
+    const target = { module: node.module, name: node.name };
+    return site === undefined ? target : { ...target, site };
+  }
+  if (node.kind === 'import') return { module: null, name: node.name, site: node.site };
+  if (node.kind === 'def') return { module: '__main__', name: node.name, site: node.site };
   if (node.kind === 'instance') {
     const t = methodDocTarget(model, node, '');
-    return { module: t.module, name: SUMMARY_CLASSES[node.className]?.name ?? node.className };
+    const name = SUMMARY_CLASSES[node.className]?.name ?? node.className;
+    return t.site === undefined
+      ? { module: t.module, name }
+      : { module: t.module, name, site: t.site };
   }
   if (node.kind === 'expr') return attrReadDocTarget(model, node);
   return null;
@@ -400,8 +429,7 @@ export function attrDocTarget(
   inst: InstanceNode,
   attr: string,
 ): MethodDocTarget {
-  const t = methodDocTarget(model, inst, attr);
-  return { module: t.module, name: t.name, attr: true };
+  return { ...methodDocTarget(model, inst, attr), attr: true };
 }
 
 const ATTR_READ = /^([A-Za-z_]\w*)\.([A-Za-z_]\w*)$/;
