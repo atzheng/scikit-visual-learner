@@ -771,30 +771,48 @@ describe('limits, determinism, stability', () => {
     expect(ids(a)[6]).toBe(ids(c)[6]);
   });
 
-  test('5,000-event synthetic log builds in under 200 ms', () => {
-    const b = new B();
-    const sites: number[] = [];
-    for (let k = 0; k < 100; k++) sites.push(b.site(`f${k}(x)`, k + 1));
-    b.val('v0.0', 'DF');
-    let prev = 'v0.0';
-    for (let k = 0; k < 5000; k++) {
-      const t = `v${k + 1}.0`;
-      b.val(t, 'DF');
-      b.ev(sites[k % 100]!, 'function', `f${k % 100}`, {
-        inputs: [wired('x', prev)],
-        outputs: [t],
-        count: Math.floor(k / 100) + 1,
-      });
-      b.bind('x', t);
-      prev = t;
-    }
-    const log = b.log();
-    const t0 = performance.now();
-    const m = build(log);
-    const ms = performance.now() - t0;
-    expect(m.nodes.length).toBeGreaterThan(50);
-    expect(ms).toBeLessThan(200);
-  });
+  // Guards against a slow or superlinear builder without depending on an idle machine. Each size is
+  // timed several times, interleaved, and only the best run counts: load can only add time. The 200 ms
+  // budget at 5,000 events catches a large constant-factor slowdown. The ratio between 20,000 and 1,250
+  // events catches quadratic work at any machine speed: 16x the events costs about 16-20x when linear
+  // and up to 256x when quadratic.
+  test('5,000-event synthetic log builds in under 200 ms and in linear time', () => {
+    /** A chain of n calls at 100 sites, each rebinding `x` to a new object, as a loop does. */
+    const chain = (n: number): EventLog => {
+      const b = new B();
+      const sites: number[] = [];
+      for (let k = 0; k < 100; k++) sites.push(b.site(`f${k}(x)`, k + 1));
+      b.val('v0.0', 'DF');
+      let prev = 'v0.0';
+      for (let k = 0; k < n; k++) {
+        const t = `v${k + 1}.0`;
+        b.val(t, 'DF');
+        b.ev(sites[k % 100]!, 'function', `f${k % 100}`, {
+          inputs: [wired('x', prev)],
+          outputs: [t],
+          count: Math.floor(k / 100) + 1,
+        });
+        b.bind('x', t);
+        prev = t;
+      }
+      return b.log();
+    };
+    const time = (log: EventLog): number => {
+      const t0 = performance.now();
+      const m = build(log);
+      const ms = performance.now() - t0;
+      expect(m.nodes.length).toBeGreaterThan(50);
+      return ms;
+    };
+    const sizes = [1250, 5000, 20000];
+    const logs = sizes.map(chain);
+    const best = sizes.map(() => Infinity);
+    for (let run = 0; run < 5; run++)
+      logs.forEach((log, k) => (best[k] = Math.min(best[k]!, time(log))));
+    const [small, budget, large] = best as [number, number, number];
+    expect(budget).toBeLessThan(200);
+    expect(large / small).toBeLessThan(48);
+  }, 30_000);
 });
 
 describe('methods split per owner instance', () => {
