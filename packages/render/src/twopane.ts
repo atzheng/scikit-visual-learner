@@ -37,6 +37,8 @@ import type { MethodDocTarget } from './svg';
 export const CARD_PAD = { l: 6, t: 22, r: 6, b: 30 };
 /** Height of a shelf placeholder (px): one line, so its text is never cut. */
 export const PH_MAX_H = 30;
+/** Width of the narrowest placeholder (px): a one-letter name still reads as an outline. */
+const PH_MIN_W = 56;
 export const STAGE = { margin: 16, colGap: 24, rowGap: 52, sideGap: 56, valuesGap: 24 };
 
 export interface Rect {
@@ -1606,18 +1608,19 @@ export async function mountTwoPane(
     slotEl.hidden = true;
     const ph = el(doc, 'div', 'md-slot-ph');
     ph.hidden = true;
-    // svl-17v: a compact chip of one line, not a blank box the size of the card: `name · on the stage`. The card's
-    // own padding still becomes its margin, so the shelf keeps its flow; the chip is as wide as its text needs.
+    // svl-17v: a compact chip of one line, not a blank box the size of the card. Only the name: the dashed, unfilled
+    // outline says the object is in use (svl-4h6). The card's own padding still becomes its margin, so the shelf
+    // keeps its flow; the chip is as wide as its name needs.
     const label = e.value ? e.value.name : byId.get(e.node) ? slotLabel(byId.get(e.node)!) : e.node;
-    const text = `${label} · on the stage`;
-    ph.style.width = `${Math.ceil(text.length * 7.4) + 28}px`;
+    const said = `${label}, in use in the current line`;
+    ph.style.width = `${Math.max(PH_MIN_W, Math.ceil(label.length * 8) + 28)}px`;
     ph.style.height = `${PH_MAX_H}px`;
     ph.style.margin = `${CARD_PAD.t}px ${CARD_PAD.r}px ${CARD_PAD.b}px ${CARD_PAD.l}px`;
-    ph.title = text;
-    ph.append(
-      el(doc, 'span', 'md-slot-ph-name', label),
-      el(doc, 'span', 'md-slot-ph-text', 'on the stage'),
-    );
+    ph.title = said;
+    // the outline cannot be heard: `img` lets the chip carry a name (a plain div may not have one)
+    ph.setAttribute('role', 'img');
+    ph.setAttribute('aria-label', said);
+    ph.append(el(doc, 'span', 'md-slot-ph-name', label));
     const cap = el(doc, 'div', 'md-slot-cap');
     cap.hidden = true;
     slotEl.append(card.wrap, ph, cap);
@@ -1950,15 +1953,12 @@ export async function mountTwoPane(
         slot.el.prepend(slot.card.wrap);
       } else if (slot.card.wrap.parentElement === slot.el) slot.card.wrap.remove();
       const n = byId.get(e.node);
-      const inUse = [...onStage.values()].some(
-        (s) => s.card?.node === e.node && s.card.object !== null,
-      );
       if (shown && n?.kind === 'instance' && e.objects > 1) {
         slot.cap.hidden = false;
         slot.cap.textContent =
-          (shown.filled >= e.objects
+          shown.filled >= e.objects
             ? `${e.objects} objects`
-            : `${shown.filled} of ${e.objects} objects`) + (inUse ? ' (one is on the stage)' : '');
+            : `${shown.filled} of ${e.objects} objects`;
       } else slot.cap.hidden = true;
     }
     for (const c of cards.values()) c.wrap.classList.remove('md-on-stage', 'md-past');
