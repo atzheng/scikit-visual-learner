@@ -16,6 +16,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import {
   CHROME,
@@ -962,6 +963,71 @@ async function main(): Promise<void> {
         'a refused restore did not return focus to Menu',
       );
       await ctx3.close();
+    });
+
+    await step('undo across a link or "Back to my code" keeps each code in its place', async () => {
+      const body = JSON.stringify({ v: 1, code: 'e2e_undo_link = 1\n' });
+      const hash = `#c=${deflateRawSync(body).toString('base64url')}`;
+      const c = await newContext();
+      await c.addInitScript(
+        `if (!localStorage.getItem('machines.source.v1')) localStorage.setItem('machines.source.v1', 'e2e_own = 0\\n');`,
+      );
+      const p = await open(c, base);
+      const code = async () => (await p.locator('.cm-content').innerText()).trim();
+      const stored = async (key: string) =>
+        (await p.evaluate((k) => localStorage.getItem(k), key))?.trim() ?? '';
+      const banner = p.getByRole('button', { name: 'Back to my code' });
+      const followLink = async () => {
+        await p.evaluate((h) => {
+          location.hash = h;
+        }, hash);
+        await banner.waitFor({ timeout: 5000 });
+      };
+      const key = async (k: string) => {
+        await p.locator('.cm-content').focus();
+        await p.keyboard.press(k);
+      };
+      const reload = async () => {
+        await p.reload();
+        await waitReady(p, LONG);
+      };
+
+      // (a) link, "Back to my code", undo
+      await followLink();
+      await banner.click();
+      check((await code()) === 'e2e_own = 0', `Back to my code gave "${await code()}"`);
+      await key('ControlOrMeta+z');
+      check((await code()) === 'e2e_undo_link = 1', `undo gave "${await code()}"`);
+      await banner.waitFor({ timeout: 5000 });
+      await reload();
+      check((await code()) === 'e2e_own = 0', `after (a) and a reload: "${await code()}"`);
+
+      // (b) own code, link, undo, typing
+      await followLink();
+      await key('ControlOrMeta+z');
+      check((await code()) === 'e2e_own = 0', `undo of the link gave "${await code()}"`);
+      await banner.waitFor({ state: 'hidden', timeout: 5000 });
+      await key('ControlOrMeta+End');
+      await p.keyboard.type('e2e_more = 1');
+      await reload(); // with the autosave still pending
+      check((await code()) === 'e2e_own = 0\ne2e_more = 1', `after (b): "${await code()}"`);
+      check(
+        !(await stored('machines.linkwork.list.v1')).includes('e2e_more'),
+        'saved as link work',
+      );
+
+      // and redo goes back to the link
+      await followLink();
+      await key('ControlOrMeta+z');
+      await key('ControlOrMeta+Shift+z');
+      await banner.waitFor({ timeout: 5000 });
+      check((await code()) === 'e2e_undo_link = 1', `redo gave "${await code()}"`);
+      await reload();
+      check(
+        (await stored('machines.source.v1')) === 'e2e_own = 0\ne2e_more = 1',
+        'redo changed the own slot',
+      );
+      await c.close();
     });
 
     await ctx.close();

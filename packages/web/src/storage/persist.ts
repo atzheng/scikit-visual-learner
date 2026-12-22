@@ -1,26 +1,24 @@
 import { STARTER_EXAMPLE } from '../course';
-import { setBaseline, useShare } from '../share/shareState';
 import { useStore } from '../store';
+import { docState, ownDoc } from './doc';
 import { useAutosaveNotice } from './notice';
 import { chooseInitial, createAutosaver, getLocalStorage, readAutosave } from './autosave';
 import { loadLinkWork, refreshList, saveLink, setFlush } from './linkWork';
 
 /**
- * Restores the autosaved code (unless the URL carries a share link) and starts saving edits.
+ * Restores the autosaved code (a share link is opened over it later) and starts saving edits.
  * Call once at startup, before the first render.
  */
 export function initPersistence(): void {
   const kv = getLocalStorage();
   const initial = chooseInitial({
-    hash: location.hash,
     autosave: readAutosave(kv),
     starter: STARTER_EXAMPLE,
   });
-  useStore.setState({ source: initial.source, origin: initial.origin });
-  setBaseline(initial.source);
+  useStore.setState(docState(initial.source, ownDoc(initial.origin, initial.source)));
   const saver = createAutosaver({
     kv,
-    state: () => ({ ...useStore.getState(), linkSource: useShare.getState().linkSource }),
+    state: () => useStore.getState(),
     saveLink,
     starter: STARTER_EXAMPLE,
     onFail: () => useAutosaveNotice.setState({ failed: true }),
@@ -29,7 +27,9 @@ export function initPersistence(): void {
   loadLinkWork();
   window.addEventListener('storage', refreshList); // another tab saved
   useStore.subscribe((s, prev) => {
-    if (s.source !== prev.source || s.origin !== prev.origin) saver.schedule();
+    const moved = s.doc !== prev.doc;
+    if (moved || s.source !== prev.source || s.origin !== prev.origin) saver.schedule();
+    if (moved) refreshList();
   });
   window.addEventListener('pagehide', () => saver.flush());
   document.addEventListener('visibilitychange', () => {

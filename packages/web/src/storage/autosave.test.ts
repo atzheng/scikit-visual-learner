@@ -9,6 +9,7 @@ import {
   writeAutosave,
   type KV,
 } from './autosave';
+import { linkDoc, type LinkDoc } from './doc';
 
 function memory(): KV & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -32,28 +33,21 @@ const throwing: KV = {
   },
 };
 
-describe('chooseInitial: link > autosave > starter', () => {
+const doc = linkDoc({ linkSource: null, loaded: '', files: [], touched: true });
+
+describe('chooseInitial: autosave > starter', () => {
   const starter = 'STARTER';
   it('uses the starter on a fresh profile', () => {
-    expect(chooseInitial({ hash: '', autosave: null, starter })).toEqual({
+    expect(chooseInitial({ autosave: null, starter })).toEqual({
       source: starter,
       origin: 'starter',
     });
   });
   it('restores the autosave', () => {
-    expect(chooseInitial({ hash: '', autosave: 'mine', starter })).toEqual({
+    expect(chooseInitial({ autosave: 'mine', starter })).toEqual({
       source: 'mine',
       origin: 'autosave',
     });
-  });
-  it('leaves a share link to the link loader, ignoring the autosave', () => {
-    expect(chooseInitial({ hash: '#c=abc', autosave: 'mine', starter })).toEqual({
-      source: starter,
-      origin: 'starter',
-    });
-  });
-  it('ignores hashes that are not share links', () => {
-    expect(chooseInitial({ hash: '#section', autosave: 'mine', starter }).source).toBe('mine');
   });
 });
 
@@ -68,7 +62,7 @@ describe('storage that fails', () => {
     const kv = memory();
     expect(writeAutosave(kv, '')).toBe(true);
     expect(readAutosave(kv)).toBe('');
-    expect(chooseInitial({ hash: '', autosave: '', starter: 'S' })).toEqual({
+    expect(chooseInitial({ autosave: '', starter: 'S' })).toEqual({
       source: '',
       origin: 'autosave',
     });
@@ -106,8 +100,8 @@ describe('createAutosaver', () => {
     vi.useFakeTimers();
     try {
       const kv = memory();
-      const st = { origin: 'autosave' as const, source: 'a' };
-      const saveLink = (source: string) => {
+      const st = { origin: 'autosave' as const, source: 'a', doc };
+      const saveLink = (_: LinkDoc, source: string) => {
         kv.setItem('link', source);
         return true;
       };
@@ -117,6 +111,7 @@ describe('createAutosaver', () => {
       vi.advanceTimersByTime(50);
       saver.schedule();
       st.source = 'abc';
+      saver.schedule();
       vi.advanceTimersByTime(99);
       expect(kv.data.size).toBe(0);
       vi.advanceTimersByTime(1);
@@ -130,11 +125,12 @@ describe('createAutosaver', () => {
     try {
       const kv = memory();
       kv.setItem(AUTOSAVE_KEY, 'mine');
-      const st: { origin: 'link' | 'edited' | 'autosave'; source: string } = {
+      const st: { origin: 'link' | 'edited' | 'autosave'; source: string; doc: LinkDoc } = {
         origin: 'link',
         source: 'link code',
+        doc,
       };
-      const saveLink = (source: string) => {
+      const saveLink = (_: LinkDoc, source: string) => {
         kv.setItem('link', source);
         return true;
       };
@@ -160,11 +156,25 @@ describe('createAutosaver', () => {
       vi.useRealTimers();
     }
   });
+  it('takes what to save at schedule time, and does another document’s save first', () => {
+    const kv = memory();
+    let st = { origin: 'autosave' as 'autosave' | 'edited', source: 'own', doc };
+    const saveLink = (_: LinkDoc, source: string) => (kv.setItem('link', source), true);
+    const saver = createAutosaver({ kv, state: () => st, saveLink, starter: 's', delayMs: 100 });
+    saver.schedule();
+    const other = { ...doc };
+    st = { origin: 'edited', source: 'work', doc: other };
+    saver.schedule();
+    expect([kv.getItem(AUTOSAVE_KEY), kv.getItem('link')]).toEqual(['own', null]);
+    st.source = 'not scheduled';
+    saver.flush();
+    expect(kv.getItem('link')).toBe('work');
+  });
   it('does not throw when storage is blocked, and reports the failure once', () => {
     const onFail = vi.fn();
     const saver = createAutosaver({
       kv: throwing,
-      state: () => ({ origin: 'autosave', source: 'x' }),
+      state: () => ({ origin: 'autosave', source: 'x', doc }),
       starter: 's',
       onFail,
     });

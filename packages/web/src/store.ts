@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { DEFAULT_RUN_CONFIG, STARTER_EXAMPLE } from './course';
 import type { RuntimeState } from './runtime/client';
 import { currentRuntime, getRuntime } from './runtime/instance';
+import { originOf, ownDoc, type Doc } from './storage/doc';
 import { clampStep, nextStep, stepForNode } from './timeline/steps';
 import { readView, type DiagramView } from './diagram/view';
 import { progressText, versionsText } from './runtime/status';
@@ -19,6 +20,8 @@ export interface AppState {
   source: string;
   setSource(s: string): void;
   origin: 'starter' | 'autosave' | 'link' | 'edited';
+  /** Which document `source` belongs to; `origin` follows from it (section 10.14). */
+  doc: Doc;
   log: EventLog | null;
   model: GraphModel | null;
   running: boolean;
@@ -72,7 +75,8 @@ export const useStore = create<AppState>()((set, get) => ({
   runtime: { state: 'loading', progress: 'Starting…' },
   source: STARTER_EXAMPLE,
   setSource: (source) => set({ source }),
-  origin: 'starter',
+  origin: originOf(ownDoc('starter', STARTER_EXAMPLE)),
+  doc: ownDoc('starter', STARTER_EXAMPLE),
   log: null,
   model: null,
   running: false,
