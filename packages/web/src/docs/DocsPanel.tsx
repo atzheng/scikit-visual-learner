@@ -202,7 +202,7 @@ export function DocsPanel({ target, nodeId, model, log, step, onClose }: DocsPan
           </a>
         </p>
       )}
-      <div className="docs-body">
+      <div className="docs-body" tabIndex={0} role="group" aria-label="Documentation text">
         {load.state === 'loading' && (
           <p className="muted" role="status">
             <span className="spinner" aria-hidden="true" /> Loading documentation…
