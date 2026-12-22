@@ -415,8 +415,8 @@ class Recorder:
             ok = cfg.draw_builtins
         else:
             ok = module.partition(".")[0] in self._draw
-        np = sys.modules.get("numpy")
-        if np is not None and t is np.ufunc:
+        # told by the type alone: `sys.modules["numpy"]` may be an object of the student's
+        if declared_module(t) == "numpy" and type.__dict__["__name__"].__get__(t) == "ufunc":
             # which ufuncs are drawn is as before (scipy's count as numpy's); only the name is exact
             found = _ufunc_module(fn)
             ok = ok or (found is not None and found.partition(".")[0] in self._draw)

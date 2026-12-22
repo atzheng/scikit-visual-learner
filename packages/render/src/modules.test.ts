@@ -101,6 +101,10 @@ describe('classPackage (svl-17h)', () => {
 });
 
 describe('tags (svl-17h)', () => {
+  it('puts no tag on a list or dict (svl-8pm)', () => {
+    const l = { values: { 'v0.0': { type: 'list', module: 'builtins' } } } as never;
+    expect(nodePackages(model(inst('list')), l).size).toBe(0);
+  });
   it('gives the same name the same colour, whatever the order', () => {
     expect(moduleKey('__main__')).toBe('student');
     expect(moduleKey('seaborn')).toMatch(/^other[0-3]$/);

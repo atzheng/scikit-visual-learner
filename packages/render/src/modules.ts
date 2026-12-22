@@ -60,7 +60,11 @@ export function nodePackages(model: GraphModel, log?: EventLog): Map<string, str
     if (n.kind === 'call') pkg = n.module ? packageOf(n.module) : null;
     else if (n.kind === 'import') pkg = packageOf(n.source ?? n.name);
     else if (n.kind === 'def') pkg = MAIN;
-    else if (n.kind === 'instance') pkg = classPackage(model, log, n);
+    else if (n.kind === 'instance') {
+      pkg = classPackage(model, log, n);
+      // a list or dict needs no tag: the card already says what it is, and is hardly larger than the tag
+      if (pkg === 'builtins') pkg = null;
+    }
     if (pkg) out.set(n.id, pkg);
   }
   return out;

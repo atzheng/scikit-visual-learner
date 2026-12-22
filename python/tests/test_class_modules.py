@@ -196,3 +196,25 @@ def test_ufuncs_are_drawn_as_before_and_by_their_own_package() -> None:
 
     assert names(["numpy"]) == names(["scipy"]) == ["expit"]
     assert names(["pandas"]) == []
+
+
+def test_a_replaced_numpy_module_is_not_asked_for_ufunc() -> None:
+    src = """\
+import sys
+import numpy as np
+
+class Fake:
+    def __getattr__(self, name):
+        print("getattr", name)
+        raise AttributeError(name)
+
+sys.modules["numpy"] = Fake()
+try:
+    print("hello")
+    x = np.add(1, 2)
+finally:
+    sys.modules["numpy"] = np
+"""
+    log, out = run(src)
+    assert log["status"] == "ok", log["error"]
+    assert "getattr ufunc" not in out
