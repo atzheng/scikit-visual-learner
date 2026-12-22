@@ -219,6 +219,48 @@ describe('describeStep, hand-built', () => {
     );
   });
 
+  it('`_` is not read out as a name; `_x` and `__` are', () => {
+    const b = new B();
+    const call = (text: string, k: number, names: string[]): void => {
+      const outputs = names.map((_, j) => b.val(`v${k + j}.0`, 'Thing'));
+      b.ev(b.site(text), 'function', 'f', { outputs });
+      names.forEach((n, j) => b.bind(n, outputs[j]!));
+    };
+    call('a()', 0, ['_', 'X_test', '_', 'y_test']);
+    call('b()', 10, ['_']);
+    call('c()', 20, ['_', '_']);
+    call('d()', 30, ['_x', '__']);
+    // _ = z = e(): the other name of the same object is still given
+    b.ev(b.site('e()'), 'function', 'e', { outputs: [b.val('v40.0', 'Thing')] });
+    b.bind('_', 'v40.0');
+    b.bind('z', 'v40.0');
+    const log = b.log();
+    expect(say(log, 1)).toBe(
+      'Called a(). It returned 4 objects: a Thing, a Thing, a Thing, a Thing. We named the second one X_test and the fourth one y_test.',
+    );
+    expect(say(log, 2)).toBe('Called b(). It created a new Thing object.');
+    expect(say(log, 3)).toBe('Called c(). It returned 2 objects: a Thing, a Thing.');
+    expect(say(log, 4)).toBe(
+      'Called d(). It returned 2 objects: a Thing, a Thing. We named them _x, __.',
+    );
+    expect(say(log, 5)).toBe('Called e(). It created a new Thing object. We named it z.');
+  });
+
+  it('the pass goes before the name sentence', () => {
+    const b = new B();
+    const s = b.site('f(i)');
+    for (let k = 0; k < 3; k++) {
+      b.ev(s, 'function', 'f', { count: k + 1, outputs: [b.val(`v${k}.0`, 'Thing')] });
+      b.bind('model', `v${k}.0`);
+    }
+    expect(say(b.log(), 2)).toBe(
+      'Called f(i). It created a new Thing object (pass 2 of 3). We named it model.',
+    );
+    expect(say(b.log(), 2, true)).toBe(
+      'It created a new Thing object (pass 2 of 3). We named it model.',
+    );
+  });
+
   it('does not say "created" for an object that already existed, nor name a later binding', () => {
     const b = new B();
     b.ev(b.site('load()'), 'function', 'load', {

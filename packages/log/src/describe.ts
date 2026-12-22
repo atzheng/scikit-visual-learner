@@ -120,7 +120,8 @@ function bindingsOf(log: EventLog): Map<string, Binding[]> {
  */
 function outputName(log: EventLog, ev: Event, tok: Token): string | null {
   const l = bindingsOf(log).get(keyOf(tok));
-  const hit = l?.find((b) => b.at >= ev.i && b.at <= ev.ret);
+  // `_` is Python's "discard this" convention, so it is never read out as a name
+  const hit = l?.find((b) => b.name !== '_' && b.at >= ev.i && b.at <= ev.ret);
   return hit?.name ?? null;
 }
 
@@ -218,6 +219,7 @@ function createdHere(ctx: Ctx, tok: Token): boolean {
   return !(bindingsOf(ctx.log).get(k) ?? []).some((b) => b.at < ctx.ev.i);
 }
 
+const NAMED = 'We named ';
 const ORDINALS = ['first', 'second', 'third', 'fourth']; // one per listed output (MAX_LIST)
 
 /**
@@ -231,7 +233,7 @@ function namedSentence(names: readonly (string | null)[]): Sentence | null {
     n === null ? [] : [{ name: n, k }],
   );
   if (found.length === 0) return null;
-  const parts: SummaryPart[] = [t('We named ')];
+  const parts: SummaryPart[] = [t(NAMED)];
   if (all) {
     const distinct = [...new Set(found.map((f) => f.name))];
     parts.push(t(distinct.length === 1 ? 'it ' : 'them '));
@@ -521,7 +523,9 @@ export function describeStep(
   if (ev.interrupted) sentences.push([t('The run was stopped during this step.')]);
   const pass = passNote(ctx);
   if (pass && sentences.length > 0) {
-    const last = sentences[sentences.length - 1]!;
+    // before the names when they are given: "... object (pass 2 of 3). We named it model."
+    const named = sentences.findIndex((s) => s[0]?.text.startsWith(NAMED));
+    const last = sentences[named > 0 ? named - 1 : sentences.length - 1]!;
     const end = last[last.length - 1];
     if (end && end.kind === 'text' && end.text.endsWith('.')) {
       last[last.length - 1] = t(end.text.slice(0, -1));
