@@ -1,6 +1,6 @@
 import type { StagePlan } from '@machines/render';
-import { describe, expect, it } from 'vitest';
-import { canvasPoint, distToPolyline, nearestWire, readView, writeView } from './view';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { canvasPoint, distToPolyline, nearestWire, readView } from './view';
 
 const wire = (edge: string | null, points: [number, number][]) => ({
   edge,
@@ -65,8 +65,12 @@ describe('nearestWire under a stage scale', () => {
 });
 
 describe('view preference', () => {
-  it('defaults to two and survives a missing or denied storage', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('is two without any storage', () => {
     expect(readView()).toBe('two');
-    expect(() => writeView('full')).not.toThrow();
+  });
+  it("lands on two when an earlier version stored 'full'", () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'full', setItem: () => undefined });
+    expect(readView()).toBe('two');
   });
 });

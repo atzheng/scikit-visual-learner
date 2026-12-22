@@ -4,7 +4,7 @@ import { DEFAULT_RUN_CONFIG, STARTER_EXAMPLE } from './course';
 import type { RuntimeState } from './runtime/client';
 import { currentRuntime, getRuntime } from './runtime/instance';
 import { clampStep, nextStep, stepForNode } from './timeline/steps';
-import { readView, writeView, type DiagramView } from './diagram/view';
+import { readView, type DiagramView } from './diagram/view';
 import { progressText, versionsText } from './runtime/status';
 
 /** CONTRACTS.md section 7. */
@@ -27,7 +27,7 @@ export interface AppState {
   /** `single`: a one-step move (the step buttons, ←/→) that the two-pane view may animate; everything else snaps. */
   setStep(n: number, single?: boolean): void;
   stepSingle: boolean;
-  /** Which diagram view is shown: the two-pane shelf and stage (default) or the full diagram. Persisted per viewer. */
+  /** Which diagram view is shown: the two-pane shelf and stage. The full diagram is kept but not reachable from the UI. */
   view: DiagramView;
   setView(v: DiagramView): void;
   /** Incremented at each Run (not the worker's runId); lets the diagram reset per-run layout state. */
@@ -82,10 +82,7 @@ export const useStore = create<AppState>()((set, get) => ({
     }),
   stepSingle: false,
   view: readView(),
-  setView: (view) => {
-    writeView(view);
-    set({ view });
-  },
+  setView: (view) => set({ view }),
   runSeq: 0,
   runSource: null,
   selection: {},

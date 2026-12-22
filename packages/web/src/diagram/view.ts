@@ -1,22 +1,14 @@
 import type { PlanWire, StagePlan } from '@machines/render';
 
-/** The two views of the diagram pane: shelf and stage (default), or the whole diagram. */
+/** The two views of the diagram pane: shelf and stage, or the whole diagram. */
 export type DiagramView = 'two' | 'full';
 
-const VIEW_KEY = 'machines.view';
+/**
+ * The view to start in: always shelf and stage. The view switch is hidden (svl-71s), so a 'full'
+ * that an earlier version stored in localStorage (`machines.view`) is ignored.
+ */
 export function readView(): DiagramView {
-  try {
-    return globalThis.localStorage?.getItem(VIEW_KEY) === 'full' ? 'full' : 'two';
-  } catch {
-    return 'two';
-  }
-}
-export function writeView(v: DiagramView): void {
-  try {
-    globalThis.localStorage?.setItem(VIEW_KEY, v);
-  } catch {
-    // storage denied: the two-pane view is the default next time
-  }
+  return 'two';
 }
 
 /** Distance from (x, y) to the polyline `pts`. */

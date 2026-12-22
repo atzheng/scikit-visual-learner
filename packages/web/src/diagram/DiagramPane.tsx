@@ -28,7 +28,7 @@ import { followNodes, followView, READABLE_K, unionRect } from './follow';
 import { ensureVisible, fitView, panBy, zoomAt, type View } from './panzoom';
 import { Relayouter, layoutSignature, stickyTier, type Tier } from './pipeline';
 import { tooManyMessage } from './runBanner';
-import { useDocs, ViewToggle } from './shared';
+import { useDocs } from './shared';
 import { TwoPaneView } from './TwoPaneView';
 
 const LEGEND_KEY = 'machines.legendOpen';
@@ -473,7 +473,6 @@ function FullDiagram({
   return (
     <section className="diagram-pane" aria-label="Diagram">
       <div className="diagram-tools">
-        <ViewToggle />
         <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title="Zoom in (+)">
           +
         </button>
@@ -572,7 +571,7 @@ function FullDiagram({
   );
 }
 
-/** The diagram pane: the two-pane view (default) or the full diagram, by the View toggle. */
+/** The diagram pane: the two-pane view. The full diagram is kept, but nothing in the UI selects it. */
 export function DiagramPane(props: DiagramPaneProps) {
   const view = useStore((s) => s.view);
   return view === 'two' ? <TwoPaneView {...props} /> : <FullDiagram {...props} />;

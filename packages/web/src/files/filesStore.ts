@@ -30,7 +30,7 @@ export const useFiles = create<FilesState>()((set) => ({
   dismissNotes: () => set({ notes: [] }),
 }));
 
-function pushNotes(notes: FileNote[]): void {
+export function pushNotes(notes: FileNote[]): void {
   useFiles.setState((s) => ({ notes: [...s.notes, ...notes] }));
 }
 
