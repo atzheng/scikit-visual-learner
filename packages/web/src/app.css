@@ -414,3 +414,111 @@ button.primary:hover:not(:disabled) {
     opacity: 0.35;
   }
 }
+
+/*
+ * Scrollable panels show their scroll bar under the pointer and while they hold keyboard focus (overlay
+ * scroll bars hide it until you scroll). The space is always the bar's own, only the thumb's colour changes,
+ * so nothing moves. The colour goes through a property of the panel: Chrome does not repaint a scroll bar
+ * for a `:hover` on its pseudo-element alone. Touch screens and forced colours keep the native bar.
+ * A new scrolling panel goes in each of the lists.
+ */
+@media (hover: hover) and (forced-colors: none) {
+  :where(
+    .pane,
+    .md-stage,
+    .md-shelf-sec,
+    .inspect-panel,
+    .docs-body,
+    .doc-code,
+    .diagram-legend,
+    .out-error .msg,
+    .output,
+    .pv-scroll,
+    .cm-scroller
+  ) {
+    --scroll-thumb: transparent; /* set on each panel, so one inside another does not inherit it */
+  }
+  :where(
+    .pane,
+    .md-stage,
+    .md-shelf-sec,
+    .inspect-panel,
+    .docs-body,
+    .doc-code,
+    .diagram-legend,
+    .out-error .msg,
+    .output,
+    .pv-scroll,
+    .cm-scroller
+  ):where(:hover, :focus-within) {
+    --scroll-thumb: var(--muted);
+  }
+  :where(
+    .pane,
+    .md-stage,
+    .md-shelf-sec,
+    .inspect-panel,
+    .docs-body,
+    .doc-code,
+    .diagram-legend,
+    .out-error .msg,
+    .output,
+    .pv-scroll,
+    .cm-scroller
+  )::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  :where(
+    .pane,
+    .md-stage,
+    .md-shelf-sec,
+    .inspect-panel,
+    .docs-body,
+    .doc-code,
+    .diagram-legend,
+    .out-error .msg,
+    .output,
+    .pv-scroll,
+    .cm-scroller
+  )::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb) padding-box;
+    border: 2px solid transparent;
+    border-radius: 5px;
+  }
+  :where(
+    .pane,
+    .md-stage,
+    .md-shelf-sec,
+    .inspect-panel,
+    .docs-body,
+    .doc-code,
+    .diagram-legend,
+    .out-error .msg,
+    .output,
+    .pv-scroll,
+    .cm-scroller
+  )::-webkit-scrollbar-corner {
+    background: transparent; /* else white where the two bars meet, also in dark */
+  }
+
+  /* Firefox. Behind @supports: in Chrome these properties would switch the ::-webkit-scrollbar rules off. */
+  @supports not selector(::-webkit-scrollbar) {
+    :where(
+      .pane,
+      .md-stage,
+      .md-shelf-sec,
+      .inspect-panel,
+      .docs-body,
+      .doc-code,
+      .diagram-legend,
+      .out-error .msg,
+      .output,
+      .pv-scroll,
+      .cm-scroller
+    ) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+  }
+}

@@ -13,7 +13,9 @@ export function Traceback(props: { error: RunError; onFrame(line: number): void 
         {syntax ? 'Syntax error' : error.type}
         {error.line !== null && ` on line ${error.line}`}
       </h2>
-      <pre className="msg">{syntax ? `${error.type}: ${error.message}` : error.message}</pre>
+      <pre className="msg" tabIndex={0} role="group" aria-label="Error message">
+        {syntax ? `${error.type}: ${error.message}` : error.message}
+      </pre>
       {syntax && <p className="muted">Nothing ran. Fix the line and run again.</p>}
       {frames.length > 0 && (
         <ol className="frames" aria-label="Traceback, student code only">

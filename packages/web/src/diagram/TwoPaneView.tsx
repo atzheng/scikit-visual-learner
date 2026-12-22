@@ -142,7 +142,9 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
         if (sideBySide)
           for (const c of shelfSec.querySelectorAll<HTMLElement>('.md-slot:not([hidden]) .md-card'))
             need = Math.max(need, c.offsetWidth);
-        shelfSec.style.minWidth = need ? `${need + 20}px` : '';
+        // 20 is padding, border and slack; the scroll bar's gutter comes on top of it
+        const bar = Math.max(0, shelfSec.offsetWidth - shelfSec.clientWidth - 2);
+        shelfSec.style.minWidth = need ? `${need + 20 + bar}px` : '';
       }
       // what the stage holds besides the canvas: its top (summary, notes, padding) and bottom padding. Not
       // `scrollHeight`: a card sliding in from the shelf inflates it mid-animation.
