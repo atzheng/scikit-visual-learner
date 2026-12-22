@@ -2,6 +2,7 @@ import type { Doc, DocSection, DocTarget, EventLog, GraphModel } from '@machines
 import { stateAt } from '@machines/log';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { currentRuntime } from '../runtime/instance';
+import { useStore } from '../store';
 import { clampStep } from '../timeline/steps';
 import './docs.css';
 import {
@@ -156,6 +157,14 @@ export function DocsPanel({ target, nodeId, model, log, step, onClose }: DocsPan
     headingRef.current?.focus();
   }, [target]);
 
+  // the panel said "run your code": ask again when a run is over
+  const finishedRun = useStore((s) => (s.running ? 0 : s.runSeq));
+  const unloaded = useRef(false);
+  unloaded.current = load.state === 'ready' && load.doc.unloaded === true;
+  useEffect(() => {
+    if (finishedRun && unloaded.current) setAttempt((a) => a + 1);
+  }, [finishedRun]);
+
   const passed = useMemo(() => {
     if (!model || !log) return new Map<string, string>();
     const st = stateAt(model, log, clampStep(step, model.steps.length));
@@ -230,7 +239,11 @@ export function DocsPanel({ target, nodeId, model, log, step, onClose }: DocsPan
               </p>
             )}
             {doc.source === 'none' ? (
-              <p className="muted">No documentation was found for {target.name}.</p>
+              <p className="muted">
+                {doc.unloaded
+                  ? 'Run your code to see its documentation.'
+                  : `No documentation was found for ${target.name}.`}
+              </p>
             ) : (
               <>
                 {doc.summary !== '' && (

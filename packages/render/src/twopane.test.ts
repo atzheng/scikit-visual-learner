@@ -2225,3 +2225,62 @@ describe('review of the left-to-right layout (svl-waq)', () => {
     expect(compared).toBeGreaterThan(100);
   }, 240000);
 });
+
+describe('accessible names over steps (svl-wh1)', () => {
+  const HINT = 'press question mark for documentation';
+  const times = (s: string, part: string): number => s.split(part).length - 1;
+
+  for (const name of ['golden_linreg', 'edge_loop', 'edge_pipeline']) {
+    test(`${name}: no part of a name is lost or said twice, forward and back`, async () => {
+      const log = readLog(name);
+      const model = buildGraph(log, { expanded: new Set() });
+      host = document.createElement('div');
+      document.body.append(host);
+      tp = await mountTwoPane(host, model, log, { measure, onOpenDocs: () => {} });
+      const read = (): Map<string, string> => {
+        const out = new Map<string, string>();
+        for (const e of host.querySelectorAll(
+          '.md-node, .md-vcard, .md-chipcard, [data-doc-attr]',
+        )) {
+          if (e.closest('[hidden], .md-hidden')) continue;
+          const card = e.closest<HTMLElement>('[data-card]')?.dataset.card;
+          const own = e.getAttribute('data-node') ?? e.getAttribute('data-doc-name') ?? '';
+          out.set(`${card} ${own}`, e.getAttribute('aria-label') ?? '');
+        }
+        return out;
+      };
+      const seen: Map<string, string>[] = [];
+      for (let s = 1; s <= model.steps.length; s++) {
+        tp.setStep(s);
+        const labels = read();
+        seen.push(labels);
+        for (const [key, label] of labels) {
+          // every box that offers docs says how to open them, once
+          const box = [...host.querySelectorAll('[data-card] .md-node')].find(
+            (g) =>
+              g.getAttribute('aria-label') === label && g.querySelector(':scope > [data-docs-btn]'),
+          );
+          if (box) expect(times(label, HINT), `${s} ${key}: ${label}`).toBe(1);
+          expect(times(label, HINT), `${s} ${key}: ${label}`).toBeLessThanOrEqual(1);
+          // a method's name ends with its instance's ("in ..."), which has its own module and counts
+          for (const half of label.split(/, in (?!use)/))
+            for (const part of [', module ', ', run ', ', on the shelf', ', current step'])
+              expect(times(half, part), `${s} ${key}: ${label}`).toBeLessThanOrEqual(1);
+        }
+        for (const g of host.querySelectorAll('[data-card] .md-node')) {
+          if (g.closest('[hidden], .md-hidden') || !g.querySelector(':scope > [data-docs-btn]'))
+            continue;
+          expect(g.getAttribute('aria-label'), `step ${s}`).toContain(HINT);
+        }
+      }
+      // going back, and jumping, gives each step the names it had going forward
+      for (let s = model.steps.length - 1; s >= 1; s--) {
+        tp.setStep(s);
+        expect(read(), `back to ${s}`).toEqual(seen[s - 1]);
+      }
+      tp.setStep(model.steps.length);
+      tp.setStep(1);
+      expect(read()).toEqual(seen[0]);
+    });
+  }
+});

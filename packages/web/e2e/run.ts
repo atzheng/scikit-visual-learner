@@ -553,6 +553,57 @@ async function main(): Promise<void> {
       },
     );
 
+    await step(
+      'docs follow-ups: focus after closing attributes, docs after a restart',
+      async () => {
+        await setSource(page, program('notebook.py'));
+        await runToEnd(page);
+        await settle(page);
+        const panel = page.getByRole('complementary', { name: /^Attributes of/ });
+        const inst = 'g.md-node[data-kind="instance"]';
+        const card = page.locator(`.md-card:not([hidden]) ${inst}`).first();
+        const focusNow = () =>
+          page.evaluate(() => {
+            const a = document.activeElement;
+            return a === document.body || !a
+              ? 'body'
+              : `${a.closest('.md-card:not([hidden])') ? 'card' : a.getAttribute('class')}`;
+          });
+        // svl-wh1: open the panel, go to a step before its card exists, close it with the keyboard
+        for (const how of ['Enter', 'Escape']) {
+          await gotoStep(page, (await stepCount(page)).m);
+          await settle(page);
+          await card.focus();
+          await page.keyboard.press('i');
+          await panel.waitFor({ timeout: 5000 });
+          await gotoStep(page, 1);
+          await settle(page);
+          await panel.getByRole('button', { name: 'Close attributes panel' }).focus();
+          check((await card.count()) === 0, 'the instance card exists at step 1');
+          await page.keyboard.press(how);
+          await panel.waitFor({ state: 'detached', timeout: 5000 });
+          const at = await focusNow();
+          check(at !== 'body', `closing with ${how} dropped focus to the body`);
+          if (how === 'Enter') await shot(page, '11-focus-after-close-light');
+        }
+        // svl-wh1: a restarted Python has not imported the class yet
+        await gotoStep(page, (await stepCount(page)).m);
+        await settle(page);
+        await page.getByRole('button', { name: 'Menu', exact: true }).click();
+        await page.getByRole('menuitem', { name: 'Restart Python' }).click();
+        await card.focus();
+        await page.keyboard.press('?');
+        const docs = page.getByRole('complementary', { name: 'Documentation' });
+        await docs.getByText('Loading documentation').waitFor({ timeout: 5000 });
+        await docs.getByText('Run your code to see its documentation.').waitFor({ timeout: LONG });
+        await shotBothThemes(page, '12-docs-after-restart');
+        // the open panel asks again once a run is over
+        await runAndWait(page);
+        await docs.locator('.doc-summary').waitFor({ timeout: 10_000 });
+        await docs.getByRole('button', { name: 'Close documentation' }).click();
+      },
+    );
+
     await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
       await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
       await page.reload();

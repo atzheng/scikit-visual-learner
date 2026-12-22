@@ -16,6 +16,33 @@ import {
 import { ValueBody } from './Preview';
 
 /**
+ * Focus after the panel closes: back where it came from, else that box's card. The card may not exist at the
+ * step shown (svl-wh1): then the current call's card, else any card, else the diagram pane, never `<body>`.
+ */
+function returnFocus(opener: HTMLElement | SVGElement | null, node: string): void {
+  const card = '.md-card:not([hidden])';
+  const places = [
+    () => opener,
+    () => document.querySelector<SVGElement>(`${card} g.md-node[data-node="${CSS.escape(node)}"]`),
+    () => document.querySelector<SVGElement>(`${card} g.md-node[aria-current="step"]`),
+    () => document.querySelector<HTMLElement>(`.diagram-pane ${card} [tabindex="0"]`),
+  ];
+  for (const find of places) {
+    const el = find();
+    // a box that is not shown refuses focus
+    if (!el?.isConnected || el.closest('[hidden], .md-hidden')) continue;
+    el.focus();
+    if (document.activeElement === el) return;
+  }
+  const pane = document.querySelector<HTMLElement>('.diagram-pane');
+  if (!pane) return;
+  // focusable only while it holds focus: a click in the pane must not focus it
+  pane.tabIndex = -1;
+  pane.addEventListener('blur', () => pane.removeAttribute('tabindex'), { once: true });
+  pane.focus();
+}
+
+/**
  * Side panel: the attributes of an instance before and after the selected method call. It shows for a
  * clicked instance box, and when the step is a method call on an instance. Changed attributes are bold,
  * carry a "●" and the word "changed" (never colour alone). Each value opens its preview.
@@ -70,12 +97,7 @@ export function InstanceDiff() {
     // two-pane: the panel belongs to the clicked card, so closing it forgets the selection
     if (explicitOnly) useStore.setState({ selection: {} });
     if (!lost) return;
-    const card = opener.current?.isConnected
-      ? opener.current
-      : document.querySelector<SVGElement>(
-          `.md-card:not([hidden]) g.md-node[data-node="${CSS.escape(now.node ?? target.node.id)}"]`,
-        );
-    card?.focus();
+    returnFocus(opener.current, now.node ?? target.node.id);
   };
   // Esc closes the panel too (a pinned preview takes the first Esc)
   useEffect(() => {

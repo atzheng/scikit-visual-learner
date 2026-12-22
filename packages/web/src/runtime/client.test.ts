@@ -487,6 +487,34 @@ describe('docs', () => {
     expect(docRequests(w)).toHaveLength(2);
   });
 
+  test('"unloaded" holds only until a program starts in the worker (svl-wh1)', async () => {
+    const r = rig();
+    const t = { module: 'sklearn.cluster', name: 'KMeans' };
+    const ask = (w: FakeWorker) => {
+      const p = r.client.docs(t);
+      const reqId = docRequests(w).at(-1)?.reqId ?? 0;
+      w.emit({
+        type: 'docs',
+        reqId,
+        doc: { ...doc('sklearn.cluster.KMeans'), source: 'none', unloaded: true },
+      });
+      return p;
+    };
+    ready(r.workers[0] as FakeWorker);
+    expect((await ask(r.workers[0] as FakeWorker)).unloaded).toBe(true);
+    void r.client.run('x', DEFAULT_RUN_CONFIG, () => {});
+    const w0 = r.workers[0] as FakeWorker;
+    const runId = w0.runs[0]?.runId ?? 0;
+    w0.emit({ type: 'started', runId, sites: [] });
+    w0.emit({ type: 'done', runId, status: 'ok', error: null });
+    expect((await ask(w0)).unloaded).toBeUndefined();
+    // a new worker has run nothing
+    void r.client.restart();
+    const w1 = r.workers[1] as FakeWorker;
+    ready(w1);
+    expect((await ask(w1)).unloaded).toBe(true);
+  });
+
   test('a student definition is keyed by its line too', () => {
     const t = { module: '__main__', name: 'f', source: 'a' };
     expect(docKey({ ...t, line: 1 })).not.toBe(docKey({ ...t, line: 4 }));

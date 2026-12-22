@@ -115,6 +115,8 @@ export class RuntimeClient {
   private readyWaiters: Waiter[] = [];
   private fileWaiters = new Map<string, Waiter[]>();
   private nextDocId = 1;
+  /** A program has started in this worker: from then on, what is not imported is not missing for want of a run. */
+  private ran = false;
   private docWaiters = new Map<number, { resolve(d: Doc): void; reject(e: Error): void }>();
   /** Docs by target; in-flight requests are shared. Failures are dropped so the next ask retries. */
   private docCache = new Map<string, Promise<Doc>>();
@@ -205,6 +207,7 @@ export class RuntimeClient {
   }
 
   private spawn(): void {
+    this.ran = false;
     if (this.isolated) {
       this.interrupt = new Int32Array(new SharedArrayBuffer(4));
       this.currentCall = new Int32Array(new SharedArrayBuffer(8));
@@ -245,7 +248,8 @@ export class RuntimeClient {
       case 'docs': {
         const w = this.docWaiters.get(msg.reqId);
         this.docWaiters.delete(msg.reqId);
-        w?.resolve(msg.doc);
+        const { unloaded, ...doc } = msg.doc;
+        w?.resolve(unloaded && !this.ran ? msg.doc : doc);
         return;
       }
       default:
@@ -260,6 +264,7 @@ export class RuntimeClient {
     if (msg.type === 'started') {
       // The wall clock starts when the student's code does.
       a.started = true;
+      this.ran = true;
       clearTimeout(a.wallTimer);
       if (a.reason) {
         this.interruptNow(); // a stop requested before `started` is applied now; its 2 s timer is already running
