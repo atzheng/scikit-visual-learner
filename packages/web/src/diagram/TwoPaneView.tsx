@@ -73,6 +73,7 @@ export function TwoPaneView({
       ctlRef.current?.destroy();
       ctlRef.current = null;
       pending.current = null;
+      setError(null);
       setMounted(null);
       setHead(null);
       return;
@@ -349,7 +350,9 @@ export function TwoPaneView({
   const truncated = model?.truncated;
   const notice = diagramNotice({
     running,
-    drawn: mounted !== null,
+    mounted: mounted !== null,
+    visible: mounted !== null && !nothingToDraw(mounted.model, mounted.log),
+    failed: error !== null,
     model,
     nothing: model !== null && log !== null && nothingToDraw(model, log),
   });
@@ -394,6 +397,11 @@ export function TwoPaneView({
           )}
           {notice === 'waiting' && (
             <p className="diagram-empty muted">Waiting for the first call…</p>
+          )}
+          {notice === 'drawing' && (
+            <p className="diagram-empty muted" data-testid="drawing">
+              Drawing the diagram…
+            </p>
           )}
           {notice === 'nothing' && (
             <p className="diagram-empty muted" data-testid="nothing-to-draw">

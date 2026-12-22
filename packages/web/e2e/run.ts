@@ -1115,6 +1115,16 @@ async function main(): Promise<void> {
       })()`);
       const p = await open(c, base);
       const message = p.locator('.diagram-empty');
+      // cards that are gone by the end of a run without steps: the message, not a blank pane
+      for (const gone of ['n = 1\nwhile n < 3:\n    n = n + 1\nn = []\n', 'x = 5\nx = [1]\n']) {
+        await setSource(p, gone);
+        await runAndWait(p);
+        await p.getByTestId('nothing-to-draw').waitFor({ timeout: 5000 });
+      }
+      await setSource(p, 'x = 5\n');
+      await runAndWait(p);
+      await p.locator('.md-card').first().waitFor({ timeout: 5000 });
+      check((await message.count()) === 0, 'a message over a value card');
       await setSource(p, 'pass\n');
       await runAndWait(p);
       await p.getByTestId('nothing-to-draw').waitFor({ timeout: 5000 });
@@ -1131,10 +1141,15 @@ async function main(): Promise<void> {
       await setSource(p, 'import numpy as np\na = np.zeros(3)\n');
       await p.evaluate('window.__hold = true');
       await runAndWait(p);
+      // hidden for the first moment (a CSS delay), then the only message
+      const drawing = p.getByTestId('drawing');
+      await drawing.waitFor({ state: 'attached', timeout: 5000 });
       check(
-        (await message.count()) === 0,
-        `shown while laying out: ${await message.allTextContents()}`,
+        (await drawing.evaluate((e) => getComputedStyle(e).animationDelay)) === '0.5s',
+        'delay',
       );
+      await drawing.waitFor({ state: 'visible', timeout: 5000 });
+      check((await message.count()) === 1, `${await message.allTextContents()} while laying out`);
       await p.evaluate('window.__release()');
       await p.locator('.md-card').first().waitFor({ state: 'attached', timeout: 10_000 });
       check((await message.count()) === 0, 'a message is left over the drawing');

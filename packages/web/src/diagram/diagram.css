@@ -135,9 +135,18 @@
 }
 
 /* two-pane view */
-/* nothing to draw: the message stands alone, not across the empty stage and shelf */
-.twopane-host:has(> [data-testid='nothing-to-draw']) > .md-twopane {
+/* nothing to draw (yet): the message stands alone, not across the empty stage and shelf */
+.twopane-host:has(> [data-testid='nothing-to-draw'], > [data-testid='drawing']) > .md-twopane {
   visibility: hidden;
+}
+/* only a slow layout says so. A delay, not motion: it holds under reduced motion too (app.css) */
+.twopane-host > [data-testid='drawing'] {
+  animation: drawing-late 0s linear 0.5s backwards !important;
+}
+@keyframes drawing-late {
+  from {
+    visibility: hidden;
+  }
 }
 /* short entries in narrow columns: the two-pane legend does not scroll on a laptop screen */
 .diagram-tools + .diagram-legend ul {

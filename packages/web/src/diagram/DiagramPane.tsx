@@ -440,7 +440,9 @@ function FullDiagram({
   const truncated = shown?.model.truncated;
   const notice = diagramNotice({
     running,
-    drawn: shown !== null,
+    mounted: shown !== null,
+    visible: shown !== null && shown.model.nodes.length > 0,
+    failed: layoutError !== null,
     model,
     nothing: model !== null && model.nodes.length === 0,
   });
