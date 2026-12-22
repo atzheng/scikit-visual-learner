@@ -6,6 +6,7 @@
 }
 
 .diagram-tools {
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -23,6 +24,19 @@
   min-width: 4ch;
 }
 
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.zoom-controls .zoom-level {
+  text-align: center;
+}
+.zoom-controls button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .run-status {
   margin-left: auto;
   display: inline-flex;
@@ -31,7 +45,20 @@
   color: var(--muted);
 }
 
-.spinner {
+/* a narrow diagram: the spinner alone (the words are still read), so that the toolbar keeps one row */
+@container (max-width: 360px) {
+  .run-status .run-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* over the loading screen's `.spinner` (app.css) */
+.run-status .spinner {
   width: 12px;
   height: 12px;
   border: 2px solid var(--border);
@@ -186,11 +213,19 @@
 .stage-head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 3; /* above the wires, which are raised over the cards (z 2) and scroll under the sentence */
   background: var(--md-bg, var(--surface));
 }
 .stage-head .step-summary {
-  margin: 0 0 6px;
+  margin: 0;
+}
+/* zoomed and scrolled, the drawing passes under the sentence: its background covers the stage's 8px padding
+   (theme.css) above and beside it too */
+.twopane-host .md-stage > .stage-head {
+  top: -8px;
+  left: -8px;
+  margin: -8px -8px 0;
+  padding: 8px 8px 6px;
 }
 
 /* a wide pane (800px and up): the stage on the left and the shelf on the right, each the full pane height; below that they stack (above) */
@@ -233,6 +268,7 @@
   content: '↓ scroll for more';
   position: sticky;
   bottom: -8px;
+  left: 0;
   display: block;
   padding: 2px 0;
   text-align: center;

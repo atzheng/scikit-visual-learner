@@ -1297,6 +1297,358 @@ async function main(): Promise<void> {
       await c.close();
     });
 
+    await step(
+      'zoom: the diagram scales, the call stays in view, every edge is reachable',
+      async () => {
+        const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+        const p = await open(c, base);
+        await setSource(p, program('notebook.py'));
+        await runAndWait(p);
+        const { m } = await stepCount(p);
+        const stage = p.locator('.md-twopane .md-stage');
+        const level = () =>
+          p.getByTestId('zoom-level').evaluate((e) => Number(/\d+(?=%)/.exec(e.textContent ?? '')));
+        const button = (name: string) =>
+          p.locator('.diagram-tools').getByRole('button', { name, exact: true });
+        // where the planner put the cards, in the drawing's own units
+        const places = () =>
+          p
+            .locator('.md-stage-canvas > .md-card')
+            .evaluateAll((l) =>
+              l.map((e) => `${(e as HTMLElement).style.left},${(e as HTMLElement).style.top}`),
+            );
+        // how far each end of a wire is from the nearest card or box, in the drawing's units, and how far any card
+        // is from where the plan puts it (a script string: no tsx helpers)
+        const measured = () =>
+          p.evaluate(`(() => {
+          const canvas = document.querySelector('.md-stage-canvas');
+          const k = Number(getComputedStyle(canvas).zoom);
+          const boxes = [...canvas.querySelectorAll('rect.md-box, .md-vcard, .md-chipcard, .md-stage-value')]
+            .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const ends = [];
+          for (const path of canvas.querySelectorAll('.md-stage-wires path.md-wire')) {
+            const m = path.getScreenCTM();
+            for (const at of [0, path.getTotalLength()]) {
+              const q = path.getPointAtLength(at);
+              const x = m.a * q.x + m.e, y = m.d * q.y + m.f;
+              ends.push(Math.min(9999, ...boxes.map((r) =>
+                Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)))) / k);
+            }
+          }
+          const c = canvas.getBoundingClientRect();
+          const off = Math.max(0, ...[...canvas.querySelectorAll(':scope > .md-card')]
+            .filter((e) => !e.hidden)
+            .map((e) => Math.hypot((e.getBoundingClientRect().left - c.left) / k - parseFloat(e.style.left),
+              (e.getBoundingClientRect().top - c.top) / k - parseFloat(e.style.top))));
+          return { ends, off };
+        })()`) as Promise<{ ends: number[]; off: number }>;
+        // the current call's box can be seen: its top left part is inside the pane, below the sentence
+        const callSeen = () =>
+          p.evaluate(`(() => {
+          const sec = document.querySelector('.md-twopane .md-stage').getBoundingClientRect();
+          const head = document.querySelector('.stage-head').getBoundingClientRect();
+          const box = document.querySelector('.md-stage-canvas [aria-current] rect.md-box');
+          if (!box) return true;
+          const r = box.getBoundingClientRect();
+          return r.left < sec.right - 20 && r.right > sec.left + 20 &&
+            r.top < sec.bottom - 10 && r.bottom > head.bottom + 10;
+        })()`) as Promise<boolean>;
+
+        await gotoStep(p, m - 2);
+        await settle(p);
+        const fitted = await level();
+        const planned = await places();
+        const base0 = await measured();
+        for (const [name, want] of [
+          ['Zoom in', 200],
+          ['Zoom out', 50],
+          ['Zoom in', 100],
+        ] as const) {
+          for (let i = 0; i < 12 && (await level()) !== want; i++) await button(name).click();
+          check((await level()) === want, `${name} never reached ${want}%`);
+          await settle(p);
+          check(
+            (await places()).join(';') === planned.join(';'),
+            `${want}% rearranged the drawing`,
+          );
+          const now = await measured();
+          check(now.off < 1.5, `at ${want}% a card is ${now.off} from its place`);
+          check(
+            now.ends.length === base0.ends.length &&
+              now.ends.every((d, i) => Math.abs(d - (base0.ends[i] ?? 0)) < 2),
+            `at ${want}% the wires moved against the cards: ${now.ends} for ${base0.ends}`,
+          );
+          check(await callSeen(), `at ${want}% the current call is out of view`);
+          await shotBothThemes(p, `13-zoom-${want}`);
+          // a wire still answers the pointer; the cursor in the editor still rings its box
+          await stage.evaluate((e) => e.scrollTo(0, 0));
+          let at: { x: number; y: number } | null = null;
+          for (let k = 0; k < 8 && !at; k++) at = await pointOnEdge(p, k);
+          check(at, `at ${want}% no wire is in view`);
+          await p.mouse.move(at.x, at.y);
+          await p.locator('.pv-popover').waitFor({ timeout: 5000 });
+          await p.mouse.click(at.x, at.y);
+          await p.locator('.pv-popover.pinned').waitFor({ timeout: 5000 });
+          await p.locator('.cm-line', { hasText: 'model.fit(' }).getByText('fit').click();
+          await p.locator('.md-twopane .md-cursor-ring').first().waitFor({ timeout: 5000 });
+          await p.locator('.md-stage-canvas [tabindex="0"]').first().focus();
+          await shot(p, `13-zoom-${want}-marked`);
+          await p.locator('.cm-content').focus();
+        }
+        // step through the whole run at 2x, both ways: the level holds and the call is in view
+        for (let i = 0; i < 12 && (await level()) !== 200; i++) await button('Zoom in').click();
+        for (const at of [...Array(m).keys(), m, m - 1, m - 2]) {
+          await gotoStep(p, at);
+          await settle(p);
+          check((await level()) === 200, `step ${at} changed the zoom`);
+          check(await callSeen(), `step ${at}: the current call is out of view at 200%`);
+          // the animation has ended where the plan says, at this zoom
+          const { off } = await measured();
+          check(off < 1.5, `step ${at}: a card is ${off} from its place at 200%`);
+        }
+        // the attribute panel takes width from the diagram: the level holds and the call stays in view
+        await p.locator('.md-stage-canvas').getByText('model: LinearRegression').click();
+        await p.getByRole('complementary', { name: /^Attributes of/ }).waitFor({ timeout: 5000 });
+        await settle(p);
+        check((await level()) === 200, 'the attribute panel changed the zoom');
+        check(await callSeen(), 'with the attribute panel the current call is out of view');
+        await shot(p, '13-zoom-200-panel');
+        await closeAttributes(p);
+        await settle(p);
+
+        // a zoom while cards are still moving leaves none of them behind
+        await gotoStep(p, m - 3);
+        await settle(p);
+        await p.keyboard.press('ArrowRight');
+        await button('Zoom out').click();
+        await settle(p);
+        const mid = await measured();
+        check(mid.off < 1.5, `zoomed mid-animation, a card is ${mid.off} from its place`);
+        await button('Zoom in').click();
+        await gotoStep(p, m - 2);
+        await settle(p);
+        // every edge can be reached, and the sentence stays
+        const edges = (await p.evaluate(`(() => {
+        const sec = document.querySelector('.md-twopane .md-stage');
+        const canvas = sec.querySelector('.md-stage-canvas');
+        const sentence = sec.querySelector('.step-summary');
+        const out = [];
+        for (const [x, y] of [[0, 0], [1e6, 1e6]]) {
+          sec.scrollTo(x, y);
+          const s = sec.getBoundingClientRect(), c = canvas.getBoundingClientRect(),
+            t = sentence.getBoundingClientRect();
+          if (x === 0 && c.left < s.left) out.push('left edge');
+          if (x === 0 && c.top < s.top) out.push('top edge');
+          if (x && c.right > s.right + 1) out.push('right edge');
+          if (y && c.bottom > s.bottom + 1) out.push('bottom edge');
+          if (t.left < s.left - 1 || t.top < s.top - 1 || t.right > s.right + 1) out.push('sentence');
+        }
+        sec.scrollTo(1e6, 1e6);
+        return [...out, sec.scrollWidth > sec.clientWidth ? '' : 'nothing to scroll'].join(' ').trim();
+      })()`)) as string;
+        check(edges === '', `scrolled to the ends: ${edges}`);
+        await shotBothThemes(p, '13-zoom-200-scrolled');
+
+        // ctrl + wheel zooms and keeps the browser from zooming the page; a plain wheel scrolls
+        await p.evaluate(
+          `window.addEventListener('wheel', (e) => (window.__kept = !e.defaultPrevented))`,
+        );
+        const box = await stage.boundingBox();
+        check(box, 'no diagram');
+        await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        const top = () => stage.evaluate((e) => e.scrollTop + e.scrollLeft);
+        const was = await top();
+        await p.mouse.wheel(0, -200);
+        await p.waitForFunction(() => (window as unknown as { __kept?: boolean }).__kept === true);
+        check((await level()) === 200, 'a plain wheel zoomed');
+        await p.waitForFunction(
+          (n) => {
+            const e = document.querySelector('.md-twopane .md-stage');
+            return e !== null && e.scrollTop + e.scrollLeft !== n;
+          },
+          was,
+          { timeout: 5000 },
+        );
+        await p.keyboard.down('Control');
+        await p.mouse.wheel(0, 100);
+        await p.keyboard.up('Control');
+        await p.waitForFunction(() => (window as unknown as { __kept?: boolean }).__kept === false);
+        await p.waitForFunction(
+          () =>
+            !document.querySelector('[data-testid="zoom-level"]')?.textContent?.includes('200%'),
+        );
+        const wheeled = await level();
+        check(wheeled < 200 && wheeled > 100, `ctrl + wheel gave ${wheeled}%`);
+        // Safari's pinch events
+        await stage.evaluate((e) => {
+          for (const [type, scale] of [
+            ['gesturestart', 1],
+            ['gesturechange', 0.5],
+          ] as const) {
+            const r = e.getBoundingClientRect();
+            e.dispatchEvent(
+              Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+                scale,
+                clientX: r.x + 50,
+                clientY: r.y + 50,
+              }),
+            );
+          }
+        });
+        await p.waitForFunction(
+          (w) =>
+            !document.querySelector('[data-testid="zoom-level"]')?.textContent?.includes(`${w}%`),
+          wheeled,
+        );
+        check(Math.abs((await level()) - wheeled / 2) <= 1, `a pinch gave ${await level()}%`);
+
+        // a resized window keeps the level
+        const pinched = await level();
+        await p.setViewportSize({ width: 1100, height: 800 });
+        await settle(p);
+        check((await level()) === pinched, 'a resize changed the zoom');
+        await p.setViewportSize({ width: 1440, height: 900 });
+        await settle(p);
+
+        // keys: on a card of the diagram, not in the editor
+        await p.locator('.md-stage-canvas [tabindex="0"]').first().focus();
+        await p.keyboard.press('0');
+        await settle(p);
+        check((await level()) === fitted, `0 gave ${await level()}%, not the fitted ${fitted}%`);
+        await p.keyboard.press('+');
+        check((await level()) > fitted, '+ did not zoom in');
+        await p.keyboard.press('-');
+        await p.keyboard.press('-');
+        const keyed = await level();
+        check(keyed < fitted, '- did not zoom out');
+        await p.keyboard.press('Control+0');
+        check((await level()) === keyed, "ctrl + 0 is the browser's");
+        await p.locator('.cm-content').click();
+        await p.keyboard.type('-0=');
+        check((await level()) === keyed, 'typing in the editor zoomed');
+        // at a limit the button says so and keeps the focus
+        await button('Zoom out').focus();
+        for (let i = 0; i < 12; i++) await p.keyboard.press('Enter');
+        check((await level()) === 25, 'no lower limit');
+        check((await button('Zoom out').getAttribute('aria-disabled')) === 'true', 'not disabled');
+        check(
+          await button('Zoom out').evaluate((e) => e === document.activeElement),
+          'the focus was lost',
+        );
+        await button('Fit').click();
+        await settle(p);
+        check((await level()) === fitted, 'Fit did not fit');
+        await c.close();
+      },
+    );
+
+    await step('zoom: nothing to draw, repeated presses, a preview, a narrow toolbar', async () => {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const p = await open(c, base);
+      const level = () => p.getByTestId('zoom-level').textContent();
+      const button = (name: string) =>
+        p.locator('.diagram-tools').getByRole('button', { name, exact: true });
+      // a script string: the number of ctrl + wheel events left to the browser, and of announcements
+      await p.evaluate(`(() => {
+        window.__zoomed = 0;
+        window.__said = 0;
+        window.addEventListener('wheel', (e) => { if (e.ctrlKey && !e.defaultPrevented) window.__zoomed++; });
+        new MutationObserver(() => window.__said++).observe(
+          document.querySelector('.zoom-controls [role="status"]'),
+          { childList: true, subtree: true, characterData: true });
+      })()`);
+      const ctrlWheel = async (over: string) => {
+        const box = await p.locator(over).first().boundingBox();
+        check(box, `no ${over}`);
+        await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await p.keyboard.down('Control');
+        await p.mouse.wheel(0, 100);
+        await p.keyboard.up('Control');
+        await p.evaluate(
+          'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))',
+        );
+        check(
+          (await p.evaluate('window.__zoomed')) === 0,
+          `ctrl + wheel over ${over} zooms the page`,
+        );
+      };
+
+      // nothing to draw: no zooming, by button, key or wheel
+      await setSource(p, 'pass\n');
+      await runAndWait(p);
+      await p.getByTestId('nothing-to-draw').waitFor({ timeout: 5000 });
+      for (const name of ['Zoom in', 'Zoom out', 'Fit'])
+        check(
+          (await button(name).getAttribute('aria-disabled')) === 'true',
+          `${name} is live with nothing drawn`,
+        );
+      await button('Zoom in').click({ force: true });
+      await p.keyboard.press('-');
+      await ctrlWheel('.twopane-host');
+      check(
+        (await level())?.includes('100%'),
+        `with nothing drawn the level became ${await level()}`,
+      );
+
+      // the same words are announced again
+      await setSource(p, program('notebook.py'));
+      await runToEnd(p);
+      await gotoStep(p, (await stepCount(p)).m - 2);
+      await settle(p);
+      check((await level())?.includes('100%'), `the next run opened at ${await level()}`);
+      const said = () => p.evaluate('window.__said') as Promise<number>;
+      await button('Fit').click();
+      await ctrlWheel('.md-twopane .md-stage');
+      const before = await said();
+      await button('Fit').click();
+      await p.waitForFunction(`window.__said > ${before}`, undefined, { timeout: 5000 });
+
+      // a pinned preview over the diagram
+      let at: { x: number; y: number } | null = null;
+      for (let k = 0; k < 8 && !at; k++) at = await pointOnEdge(p, k);
+      check(at, 'no wire is in view');
+      await p.mouse.move(at.x, at.y);
+      await p.mouse.click(at.x, at.y);
+      await p.locator('.pv-popover.pinned').waitFor({ timeout: 5000 });
+      await ctrlWheel('.pv-popover.pinned');
+      await p.keyboard.press('Escape');
+
+      // zoomed and scrolled, nothing of the drawing shows above or beside the sentence
+      for (let i = 0; i < 12 && !(await level())?.includes('300%'); i++)
+        await button('Zoom in').click();
+      const bare = (await p.evaluate(`(() => {
+        const sec = document.querySelector('.md-twopane .md-stage');
+        sec.scrollTo(200, 200);
+        const s = sec.getBoundingClientRect(), head = sec.querySelector('.stage-head');
+        const h = head.getBoundingClientRect();
+        const right = s.left + sec.clientLeft + sec.clientWidth;
+        return [[s.left + 12, s.top + 3], [right - 3, s.top + 12], [right - 3, h.bottom - 3]]
+          .filter(([x, y]) => !head.contains(document.elementFromPoint(x, y))).length;
+      })()`)) as number;
+      check(bare === 0, `the drawing shows beside the sentence at ${bare} of 3 points`);
+      await shot(p, '14-zoom-300-head');
+
+      // the narrowest diagram: the toolbar keeps one row and its width while a run goes
+      await p.setViewportSize({ width: 768, height: 1024 });
+      const divider = p.getByRole('separator', { name: 'Resize code and diagram' });
+      await divider.focus();
+      for (let i = 0; i < 40; i++) await p.keyboard.press('ArrowRight');
+      const tools = () =>
+        p
+          .locator('.diagram-tools')
+          .evaluate((e) => [e.clientHeight, e.scrollWidth - e.clientWidth, e.clientWidth]);
+      const [idle = 0] = await tools();
+      await setSource(p, 'while True:\n    pass\n');
+      await runButton(p).click();
+      await p.locator('.run-status').waitFor({ timeout: 5000 });
+      const [busy = 0, over = 0, width = 0] = await tools();
+      await shot(p, '15-toolbar-768');
+      check(over <= 0, `the toolbar of ${width} px overflows by ${over} px`);
+      check(busy === idle, `the toolbar went from ${idle} to ${busy} px when the run started`);
+      await stopButton(p).click();
+      await c.close();
+    });
+
     await step('no request left the page origin', async () => {
       check(offOrigin.length === 0, `requests off origin: ${[...new Set(offOrigin)].join(', ')}`);
     });

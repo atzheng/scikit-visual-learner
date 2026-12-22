@@ -186,6 +186,21 @@ function Popover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pt | null>(null);
+  // A pinned preview floats over the diagram: ctrl/cmd + wheel (and Safari's pinch) on it must not zoom the
+  // page (svl-qad).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const keep = (e: Event) => {
+      const w = e as WheelEvent;
+      if (e.type !== 'wheel' || w.ctrlKey || w.metaKey) e.preventDefault();
+    };
+    const types = ['wheel', 'gesturestart', 'gesturechange'];
+    for (const t of types) el.addEventListener(t, keep, { passive: false });
+    return () => {
+      for (const t of types) el.removeEventListener(t, keep);
+    };
+  }, []);
   // Measure after render, then place inside the viewport; re-place when the content or the window changes.
   useLayoutEffect(() => {
     const el = ref.current;
