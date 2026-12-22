@@ -36,6 +36,7 @@ import { mount } from './mount';
 import type { DiagramController, MountOptions } from './mount';
 import {
   attrRowsFor,
+  DOCS_HINT,
   methodDocTarget,
   moreMethodsFor,
   nodeDocTarget,
@@ -1868,7 +1869,8 @@ export async function mountTwoPane(
               (call.current ? ', current call' : ', earlier call on this line') +
               (given.length ? `, inputs ${given.join(', ')}` : '');
           }
-          m.setAttribute('aria-label', `${label}, in ${base}`);
+          // the instance's docs hint belongs to its own box, not to the name of a method in it
+          m.setAttribute('aria-label', `${label}, in ${base.replace(DOCS_HINT, '')}`);
         }
         // I selects the card (the app opens the attribute panel); Enter still dives into its rows
         const keys = (g.getAttribute('aria-keyshortcuts') ?? '').split(' ').filter(Boolean);

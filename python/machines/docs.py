@@ -18,6 +18,7 @@ from __future__ import annotations
 import annotationlib
 import ast
 import builtins
+import importlib.machinery
 import inspect
 import re
 import sys
@@ -641,6 +642,32 @@ def _ast_sig(label: str, args: ast.arguments, drop_self: bool, returns: ast.expr
     return f"{text} -> {ast.unparse(returns)}" if returns is not None else text
 
 
+def _unloaded(module: str | None, name: str) -> bool:
+    """Whether the target's module has yet to be imported. Looks only: nothing is imported or run."""
+    if module is not None:
+        return module not in sys.modules
+    # a full dotted path: find the first part that is neither imported nor a name in its parent
+    parts = name.split(".")
+    parent = sys.modules.get(parts[0])
+    if parent is None:
+        return True
+    for i in range(1, len(parts)):
+        prefix = ".".join(parts[: i + 1])
+        child = sys.modules.get(prefix)
+        if child is None:
+            if parts[i] in _namespace(parent):
+                return False
+            path = _namespace(parent).get("__path__")
+            try:
+                return path is not None and bool(
+                    importlib.machinery.PathFinder.find_spec(prefix, path)
+                )
+            except Exception:  # noqa: BLE001 - documentation must never break the page
+                return False
+        parent = child
+    return False
+
+
 def docs(
     module: str | None,
     name: str,
@@ -655,6 +682,9 @@ def docs(
     name a module. Student definitions (module ``__main__`` or ``<student>``) are read from ``source``; ``line``
     is the line of the ``def`` / ``class`` statement meant, and without it a name defined twice has no docs.
     Never runs student code, never imports and never raises.
+
+    ``unloaded`` is added to a ``source: 'none'`` answer when the module that holds the target is not imported
+    in this interpreter (a restarted one, before the next run), so that running the program may find it.
     """
     try:
         student = module in ("__main__", "<student>")
@@ -669,7 +699,7 @@ def docs(
     except Exception:  # noqa: BLE001 - documentation must never break the page
         info = None
     if info is None:
-        return {
+        missing: dict[str, Any] = {
             "qualname": name if module in (None, "__main__", "<student>") else f"{module}.{name}",
             "kind": "attribute" if attr else "function",
             "signature": None,
@@ -679,6 +709,9 @@ def docs(
             "url": None,
             "source": "none",
         }
+        if not student and _unloaded(module, name):
+            missing["unloaded"] = True
+        return missing
     entry = info.get("entry")
     if entry is not None:
         paras = [p for p in re.split(r"\n\s*\n", entry["desc"]) if p.strip()]

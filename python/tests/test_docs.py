@@ -657,3 +657,19 @@ def test_a_name_defined_twice_needs_the_line() -> None:
     assert docs("__main__", "C.m", SHADOWED, line=12)["summary"] == "A method."
     # the name was rebound, the definition asked about is still the one shown
     assert docs("__main__", "g", SHADOWED, line=16)["summary"] == "Only g."
+
+
+def test_unloaded_marks_only_modules_not_yet_imported(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sklearn
+    import sklearn.cluster  # noqa: F401
+
+    monkeypatch.delitem(sys.modules, "sklearn.cluster")
+    monkeypatch.delattr(sklearn, "cluster")
+    assert docs("sklearn.cluster", "KMeans")["unloaded"] is True
+    assert docs("sklearn.cluster", "KMeans.fit", attr=False)["unloaded"] is True
+    assert docs(None, "sklearn.cluster.KMeans")["unloaded"] is True
+    assert "sklearn.cluster" not in sys.modules  # looking did not import it
+    # really no documentation: the module is there, or the name is no module
+    assert "unloaded" not in docs("sklearn", "nonsense")
+    assert "unloaded" not in docs(None, "sklearn.nonsense")
+    assert "unloaded" not in docs("__main__", "nodoc", source="def nodoc(): pass")
