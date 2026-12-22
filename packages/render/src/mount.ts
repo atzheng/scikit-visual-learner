@@ -11,6 +11,8 @@ export interface MountOptions {
   /** `at` is in viewport (client) coordinates, ready for a fixed-position popover. `id` null: the pointer left. */
   onHoverEdge(id: string | null, at: DOMPoint): void;
   onClickEdge(id: string): void;
+  /** svl-17h: node id -> package, when the graph handed to `setGraph` is only a part of the program's. */
+  packages?: ReadonlyMap<string, string>;
   /**
    * The user chose a method in an instance's "more methods" list (click, Enter or Space). `target` is what
    * `RuntimeClient.docs` takes (svl-3ms opens the docs panel from it). When this is not given the list
@@ -286,7 +288,10 @@ export function mount(el: HTMLElement, opts: MountOptions): DiagramController {
       if (hoverEdge) setHoverEdge(null, point(0, 0));
       if (dom) for (const [t, f] of listeners) dom.svg.removeEventListener(t, f);
       dom?.svg.remove();
-      dom = buildSvg(doc, m, laid, uid, { docs: opts.onOpenDocs !== undefined });
+      dom = buildSvg(doc, m, laid, uid, {
+        docs: opts.onOpenDocs !== undefined,
+        ...(opts.packages && { packages: opts.packages }),
+      });
       for (const [t, f] of listeners) dom.svg.addEventListener(t, f);
       el.append(dom.svg);
       hoverEdge = null;
