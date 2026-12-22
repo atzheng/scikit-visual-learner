@@ -512,6 +512,45 @@ async function main(): Promise<void> {
 
     await core(page);
 
+    await step(
+      'two-pane: the panel stays closed until I is pressed on a focused card',
+      async () => {
+        await gotoStep(page, (await stepCount(page)).m);
+        await settle(page);
+        const panel = page.getByRole('complementary', { name: /^Attributes of/ });
+        await page.waitForTimeout(500);
+        check(
+          (await panel.count()) === 0,
+          'the attribute panel opened by itself in the two-pane view',
+        );
+        const first = page.locator('.md-stage .md-card:not([hidden]) g.md-node[data-node]').first();
+        // by id: opening can move the step, and another card may then come first
+        const id = await first.getAttribute('data-node');
+        const box = page.locator(`.md-card:not([hidden]) g.md-node[data-node="${id}"]`).first();
+        check(
+          /(^| )I( |$)/.test((await box.getAttribute('aria-keyshortcuts')) ?? ''),
+          'the card does not advertise I in aria-keyshortcuts',
+        );
+        await box.focus();
+        const focused = () => box.evaluate((e) => e === document.activeElement);
+        const closers = {
+          button: () => panel.getByRole('button', { name: 'Close attributes panel' }).click(),
+          Escape: () => page.keyboard.press('Escape'),
+        };
+        // open, close, open again on the same card and step: by key and by click (svl-agv)
+        for (const [how, close] of Object.entries(closers)) {
+          for (const open of ['i', 'i', 'click']) {
+            if (open === 'click') await box.click({ position: { x: 20, y: 14 } });
+            else await page.keyboard.press(open);
+            await panel.waitFor({ timeout: 5000 });
+            await close();
+            await panel.waitFor({ state: 'detached', timeout: 5000 });
+            check(await focused(), `closing by ${how} after ${open} did not focus the card`);
+          }
+        }
+      },
+    );
+
     await step("no view switch, and a stored view='full' opens the two-pane view", async () => {
       await page.evaluate(() => localStorage.setItem('machines.view', 'full'));
       await page.reload();
@@ -529,30 +568,6 @@ async function main(): Promise<void> {
       check((await page.locator('.diagram-tools').count()) === 0, 'an empty toolbar row is shown');
       await page.screenshot({ path: path.join(SHOTS, '09-no-view-switch-light.png') });
     });
-
-    // after the reload above, so no panel closed by an earlier check is still remembered as dismissed
-    await step(
-      'two-pane: the panel stays closed until I is pressed on a focused card',
-      async () => {
-        await gotoStep(page, (await stepCount(page)).m);
-        await settle(page);
-        const panel = page.getByRole('complementary', { name: /^Attributes of/ });
-        await page.waitForTimeout(500);
-        check(
-          (await panel.count()) === 0,
-          'the attribute panel opened by itself in the two-pane view',
-        );
-        const box = page.locator('.md-stage .md-card:not([hidden]) g.md-node[data-node]').first();
-        check(
-          /(^| )I( |$)/.test((await box.getAttribute('aria-keyshortcuts')) ?? ''),
-          'the card does not advertise I in aria-keyshortcuts',
-        );
-        await box.focus();
-        await page.keyboard.press('i');
-        await panel.waitFor({ timeout: 5000 });
-        await panel.getByRole('button', { name: 'Close attributes panel' }).click();
-      },
-    );
 
     await step('output hides when stepping back', async () => {
       await gotoStep(page, (await stepCount(page)).m);
