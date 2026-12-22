@@ -1649,6 +1649,95 @@ async function main(): Promise<void> {
       await c.close();
     });
 
+    await step('temporary: its chip opens into a card and folds again', async () => {
+      const c = await browser.newContext({ viewport: VIEWPORT });
+      const p = await open(c, base);
+      const errors: string[] = [];
+      p.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      await setSource(p, program('notebook.py'));
+      await runAndWait(p);
+      const { m } = await stepCount(p);
+      const toggle = p.locator('.md-stage-canvas .md-chip-toggle').first();
+      await p.locator('.md-stage-canvas .md-card').first().waitFor({ timeout: 10_000 });
+      for (let n = 1; n <= m && !(await toggle.count()); n++) await gotoStep(p, n);
+      check(await toggle.count(), 'no temporary at any step');
+      await settle(p);
+      const at = (await stepCount(p)).n;
+      const expanded = () => toggle.getAttribute('aria-expanded');
+      const focused = () => toggle.evaluate((b) => b === document.activeElement);
+      const box = p.locator('.md-stage-canvas .md-chip-body g.md-node[data-node]').first();
+      const shelf = () =>
+        p
+          .locator('.md-shelf .md-slot:not([hidden])')
+          .evaluateAll((l) =>
+            l.map((e) => `${e.getBoundingClientRect().x},${e.getBoundingClientRect().y}`).join(' '),
+          );
+      /** The whole card is inside the drawing's pane, below the sentence. */
+      const inView = async () => {
+        await settle(p);
+        return p.evaluate(`(() => {
+          const card = document.querySelector('.md-stage-canvas .md-chip-open').getBoundingClientRect();
+          const sec = document.querySelector('.md-twopane .md-stage');
+          const s = sec.getBoundingClientRect();
+          const top = s.top + sec.querySelector('.stage-head').offsetHeight - 8;
+          return card.top >= top && card.bottom <= s.bottom + 1 && card.left >= s.left &&
+            card.right <= s.right + 1;
+        })()`);
+      };
+      const slots = await shelf();
+      const first = () =>
+        p
+          .locator('.md-stage-canvas > .md-card')
+          .first()
+          .evaluate((e) => JSON.stringify(e.getBoundingClientRect()));
+      const input = await first();
+      check((await expanded()) === 'false', 'a chip does not say it is folded');
+      await toggle.click();
+      check((await expanded()) === 'true', 'a click did not open the card');
+      check(await focused(), 'focus left the control on opening');
+      await box.waitFor({ timeout: 5000 });
+      check(await inView(), 'the opened card is not in view');
+      check((await stepCount(p)).n === at, 'opening changed the step');
+      check((await shelf()) === slots, 'opening moved the shelf');
+      check((await first()) === input, 'opening moved the card before the temporary');
+      await shotBothThemes(p, '20-temporary-card');
+      await p.keyboard.press('Enter');
+      check((await expanded()) === 'false', 'Enter did not fold');
+      check(await focused(), 'focus left the control on folding');
+      await p.keyboard.press(' ');
+      check((await expanded()) === 'true', 'Space did not open');
+      await settle(p);
+      // the box of the card: its attribute panel, like any object's
+      await p.keyboard.press('ArrowRight');
+      check(await box.evaluate((g) => g === document.activeElement), '→ did not reach the box');
+      await p.keyboard.press('i');
+      const panel = p.getByRole('complementary', { name: /^Attributes of temporary/ });
+      await panel.waitFor({ timeout: 5000 });
+      await p.getByRole('button', { name: 'Close attributes panel' }).click();
+      await panel.waitFor({ state: 'detached' });
+      // it stays open while stepping
+      await gotoStep(p, at === m ? at - 1 : at + 1);
+      await gotoStep(p, at);
+      await settle(p);
+      check((await expanded()) === 'true', 'the card folded by stepping');
+      // zoomed in: folding and opening again leaves the card in view
+      const zoomIn = p
+        .locator('.diagram-tools')
+        .getByRole('button', { name: 'Zoom in', exact: true });
+      for (let k = 0; k < 2; k++) await zoomIn.click();
+      await toggle.click();
+      await settle(p);
+      await toggle.click();
+      check(await inView(), 'zoomed in, the opened card is not in view');
+      // a new run folds everything
+      await runAndWait(p);
+      await gotoStep(p, at);
+      await settle(p);
+      check((await expanded()) === 'false', 'a new run kept a card open');
+      check(errors.length === 0, `console errors: ${errors.join(' | ')}`);
+      await c.close();
+    });
+
     await step('no request left the page origin', async () => {
       check(offOrigin.length === 0, `requests off origin: ${[...new Set(offOrigin)].join(', ')}`);
     });

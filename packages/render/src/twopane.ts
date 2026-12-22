@@ -3,6 +3,7 @@
 // between them). Framework-free. The layout of the stage is a pure function (`planStage`); `mountTwoPane`
 // builds the DOM. Each object card is one stable element that moves between its shelf slot and the stage.
 import {
+  chipBoxes,
   lineEnd,
   lineStageAt,
   reprTruncated,
@@ -18,6 +19,7 @@ import type {
   GEdge,
   GNode,
   GraphModel,
+  InstanceNode,
   LineStageModel,
   ShelfEntry,
   ValueCard,
@@ -794,6 +796,13 @@ export interface TwoPaneOptions {
   /** Text width in px (tests pass a fixed one). */
   measure?: Measure;
   elk?: ELK;
+  /** svl-44t: the folded temporaries (`GEdge.chip.node`) shown as cards from the start. */
+  open?: ReadonlySet<string>;
+  /**
+   * The student pressed a temporary's control: the host answers with `setOpen`. `key` is the card's key.
+   * Without it the view opens and folds the card itself.
+   */
+  onToggleChip?(node: string, key: string): void;
 }
 
 export interface CardInfo {
@@ -823,6 +832,12 @@ export interface SetStepOptions {
    */
   fit?: () => void;
 }
+
+/**
+ * svl-44t: the room a temporary's card takes around its box: the sides and bottom of its dashed frame, and on
+ * top its control with the box's module tag under it.
+ */
+export const OPEN_CHIP = { pad: 8, head: 34, minW: 124 };
 
 /** How far outside the focus ring the cursor's ring is drawn (px). */
 const CURSOR_GAP = 4.5;
@@ -968,6 +983,11 @@ export interface TwoPaneController {
   /** Show step `step` (clamped; NaN is 0). Snaps unless `opts.animate`. A running animation is finished first. */
   setStep(step: number, opts?: SetStepOptions): void;
   readonly step: number;
+  /**
+   * svl-44t: which temporaries are shown as cards (the others are chips). The same step is drawn again: the
+   * model, the steps and the shelf do not change.
+   */
+  setOpen(open: ReadonlySet<string>, opts?: SetStepOptions): void;
   /** Finish a running animation at once: the host calls this before it changes the stage zoom (svl-qad). */
   finish(): void;
   /**
@@ -1107,7 +1127,21 @@ export async function mountTwoPane(
       if (l) l.push(n);
       else methodsOf.set(n.parent, [n]);
     }
-  const cardNodes: GNode[] = [];
+  // svl-44t: the box each folded temporary would have, so that its card can be drawn without changing the model
+  const chipNodes = model.edges.flatMap((e) => (e.chip ? [e.chip.node] : []));
+  const boxesOfChips = chipNodes.length ? chipBoxes(log) : new Map<string, InstanceNode>();
+  const chips = new Map<string, InstanceNode>(
+    chipNodes.flatMap((id) => {
+      const n = boxesOfChips.get(id);
+      return n ? [[id, n] as [string, InstanceNode]] : [];
+    }),
+  );
+  const withChips: GraphModel = { ...model, nodes: [...model.nodes, ...chips.values()] };
+  Object.assign(
+    attrRows,
+    capAttrRows(attrRowsFor({ ...withChips, nodes: [...chips.values()] }, log)),
+  );
+  const cardNodes: GNode[] = [...chips.values()];
   const cardEdges: GEdge[] = [];
   for (const n of model.nodes) {
     if (n.kind === 'instance') cardNodes.push(n);
@@ -1133,7 +1167,7 @@ export async function mountTwoPane(
     { ...cardModel, edges: cardEdges },
     {
       attrRows,
-      moreMethods: moreMethodsFor(model, log),
+      moreMethods: moreMethodsFor(withChips, log),
       measure: opts.measure,
       elk: opts.elk,
       compact: true,
@@ -1154,7 +1188,7 @@ export async function mountTwoPane(
 
   const shelfW = Math.max(0, ...entries.map((e) => visualSize(e.node).w + CARD_PAD.l + CARD_PAD.r));
 
-  const packages = nodePackages(model, log);
+  const packages = nodePackages(withChips, log);
   const root = el(doc, 'div', 'md-twopane');
   const stageSec = el(doc, 'section', 'md-stage');
   stageSec.setAttribute('aria-label', 'Current line');
@@ -1200,7 +1234,7 @@ export async function mountTwoPane(
    * take that from the whole graph.
    */
   function withModule(target: MethodDocTarget, nodeId: string): MethodDocTarget {
-    const n = byId.get(nodeId);
+    const n = byId.get(nodeId) ?? chips.get(nodeId);
     if (n?.kind !== 'instance') return target;
     const { module, site } = methodDocTarget(model, n, '');
     return { ...target, module: module ?? target.module, ...(site !== undefined && { site }) };
@@ -1232,6 +1266,35 @@ export async function mountTwoPane(
     box.dataset.label = label;
   }
   const cards = new Map<string, Card>();
+  /** A box of the diagram mounted in `wrap`; its focus targets leave the Tab order (see `rove`). */
+  const mountBox = (
+    wrap: HTMLElement,
+    graph: GraphModel,
+    nodes: Record<string, LaidNode>,
+    width: number,
+    height: number,
+  ): DiagramController => {
+    const ctl = mount(wrap, mountOpts);
+    ctl.setGraph(graph, { width, height, nodes, edges: {}, labels: {}, dropped: 0 });
+    // the card's focus target is its box (labelled per step in `setStep`); the svg itself is no landmark
+    ctl.svg?.removeAttribute('aria-label');
+    ctl.svg?.setAttribute('role', 'presentation');
+    ctl.svg?.setAttribute('tabindex', '-1'); // some browsers put an svg root in the Tab order
+    // roving: see `rove`. Method boxes and the "more methods" button inside the card are reached from the
+    // card's box with the arrow keys (see `innerKey`), not by Tab.
+    for (const g of wrap.querySelectorAll('.md-node, .md-more-ctl'))
+      g.setAttribute('tabindex', '-1');
+    return ctl;
+  };
+  /** `l` moved by (`dx`, `dy`), ports too. */
+  const shifted = (l: LaidNode, dx: number, dy: number): LaidNode => ({
+    ...l,
+    x: l.x + dx,
+    y: l.y + dy,
+    ports: Object.fromEntries(
+      Object.entries(l.ports).map(([k, p]) => [k, { ...p, x: p.x + dx, y: p.y + dy }]),
+    ),
+  });
   const makeCard = (key: string, node: string, object: string | null): Card => {
     const existing = cards.get(key);
     if (existing) return existing;
@@ -1260,36 +1323,18 @@ export async function mountTwoPane(
     } else if (ln) {
       const dx = CARD_PAD.l - ln.x;
       const dy = CARD_PAD.t - ln.y;
-      const shift = (l: LaidNode): LaidNode => ({
-        ...l,
-        x: l.x + dx,
-        y: l.y + dy,
-        ports: Object.fromEntries(
-          Object.entries(l.ports).map(([k, p]) => [k, { ...p, x: p.x + dx, y: p.y + dy }]),
-        ),
-      });
-      const nodes: Record<string, LaidNode> = { [node]: shift(ln) };
+      const nodes: Record<string, LaidNode> = { [node]: shifted(ln, dx, dy) };
       // an instance's method boxes sit inside it (their layout is relative to the instance, like the full view)
       for (const k of methodsOf.get(node) ?? [])
-        if (laidCards.nodes[k.id]) nodes[k.id] = shift(laidCards.nodes[k.id]!);
-      ctl = mount(wrap, mountOpts);
-      ctl.setGraph(instIds.has(node) ? cardModel : boxModel, {
-        width: size.w + CARD_PAD.l + CARD_PAD.r,
-        height: size.h + CARD_PAD.t + CARD_PAD.b,
+        if (laidCards.nodes[k.id]) nodes[k.id] = shifted(laidCards.nodes[k.id]!, dx, dy);
+      ctl = mountBox(
+        wrap,
+        instIds.has(node) ? cardModel : boxModel,
         nodes,
-        edges: {},
-        labels: {},
-        dropped: 0,
-      });
+        size.w + CARD_PAD.l + CARD_PAD.r,
+        size.h + CARD_PAD.t + CARD_PAD.b,
+      );
     }
-    // the card's focus target is its box (labelled per step in `setStep`); the svg itself is no landmark
-    ctl?.svg?.removeAttribute('aria-label');
-    ctl?.svg?.setAttribute('role', 'presentation');
-    ctl?.svg?.setAttribute('tabindex', '-1'); // some browsers put an svg root in the Tab order
-    // roving: see `rove`. Method boxes and the "more methods" button inside the card are reached from the
-    // card's box with the arrow keys (see `innerKey`), not by Tab.
-    for (const g of wrap.querySelectorAll('.md-node, .md-more-ctl'))
-      g.setAttribute('tabindex', '-1');
     const c: Card = { key, node, object, wrap, ctl, size };
     cards.set(key, c);
     return c;
@@ -1333,6 +1378,18 @@ export async function mountTwoPane(
   }
 
   const chipEls = new Map<string, HTMLElement>();
+  // svl-44t: the temporaries shown as cards, and the card bodies made so far (by chip key)
+  let openChips: ReadonlySet<string> = new Set(opts.open);
+  const chipBodies = new Map<string, { el: HTMLElement; ctl: DiagramController; node: string }>();
+  const isOpen = (p: StageParticipant): boolean =>
+    p.kind === 'chip' && openChips.has(p.node) && laidCards.nodes[p.node] !== undefined;
+  const openSize = (node: string): Size => {
+    const ln = laidCards.nodes[node]!;
+    return {
+      w: Math.max(OPEN_CHIP.minW, ln.w + 2 * OPEN_CHIP.pad),
+      h: ln.h + OPEN_CHIP.head + OPEN_CHIP.pad,
+    };
+  };
   const markerId = `md-arrow-tp-${uid++}`;
   let current = 0;
   let plan: StagePlan | null = null;
@@ -1371,28 +1428,70 @@ export async function mountTwoPane(
       return makeCard(`${p.node}#${p.object}`, p.node, p.object);
     return makeCard(p.node, p.node, null);
   };
+  /**
+   * A temporary's element: a dashed frame holding its one control (a button, the same element whether it is a
+   * chip or a card, so focus stays on it) and, when shown as a card, the box it would have.
+   */
   const chipEl = (key: string, p: StageParticipant): HTMLElement => {
     let c = chipEls.get(key);
     if (!c) {
       c = el(doc, 'div', 'md-chipcard');
       c.dataset.card = key;
-      c.setAttribute('role', 'group');
+      const b = el(doc, 'button', 'md-chip-toggle');
+      b.type = 'button';
+      b.dataset.chip = p.node;
+      c.append(b);
       chipEls.set(key, c);
     }
+    const toggle = c.querySelector<HTMLButtonElement>(':scope > .md-chip-toggle')!;
     const label = chipLabel(p) || 'temporary';
-    c.replaceChildren(
-      el(doc, 'span', 'md-chipcard-cue', 'temporary: '),
-      el(doc, 'span', '', label),
-    );
+    const shown = isOpen(p);
+    c.classList.toggle('md-chip-open', shown);
+    toggle.setAttribute('aria-expanded', String(shown));
+    // the sign and the word say what the control does; neither depends on colour
+    const sign = el(doc, 'span', 'md-chip-sign', shown ? '\u2212 ' : '+ ');
+    sign.setAttribute('aria-hidden', 'true');
+    const cue = el(doc, 'span', 'md-chipcard-cue', shown ? 'temporary' : 'temporary: ');
+    const first = el(doc, 'span');
+    first.append(sign, cue);
+    toggle.replaceChildren(first, ...(shown ? [] : [el(doc, 'span', '', label)]));
     c.setAttribute('aria-label', `temporary ${label}, not named`);
     tagChip(c, p, log);
+    // the frame carries the module's edge; the control carries the name
+    const hint = shown ? 'Fold back to a chip' : 'Show as a card';
+    toggle.title = c.title ? `${hint} (${c.title})` : hint;
+    toggle.setAttribute('aria-label', c.getAttribute('aria-label')!);
+    c.removeAttribute('aria-label');
+    c.removeAttribute('title');
+    let body = chipBodies.get(key);
+    if (!shown) body?.el.remove();
+    else {
+      if (!body) {
+        const node = chips.get(p.node)!;
+        const wrap = el(doc, 'div', 'md-chip-body');
+        wrap.dataset.node = p.node;
+        const size = openSize(p.node);
+        const ln = laidCards.nodes[p.node]!;
+        const at = shifted(ln, (size.w - ln.w) / 2 - ln.x, OPEN_CHIP.head - ln.y);
+        const ctl = mountBox(
+          wrap,
+          { nodes: [node], edges: [], steps: model.steps },
+          { [p.node]: at },
+          size.w,
+          size.h,
+        );
+        body = { el: wrap, ctl, node: p.node };
+        chipBodies.set(key, body);
+      }
+      c.append(body.el);
+    }
     return c;
   };
   const chipLabel = (p: StageParticipant): string =>
     p.chip ? `${p.chip.type}${p.chip.shape ? ` (${p.chip.shape.join(', ')})` : ''}` : '';
   // two lines, `temporary:` over the type, so a chain of calls stays narrow
   const chipSize = (p: StageParticipant): Size => ({
-    w: Math.ceil(Math.max(chipLabel(p).length, 'temporary: '.length - 1) * 7.2) + 20,
+    w: Math.ceil(Math.max(chipLabel(p).length, '+ temporary:'.length) * 7.2) + 20,
     h: 36,
   });
 
@@ -1589,6 +1688,7 @@ export async function mountTwoPane(
   function setStep(step: number, sopts: SetStepOptions = {}): void {
     if (destroyed) return;
     finishAnimations();
+    const same = Math.trunc(step) === current;
     const flip = sopts.animate === true && !reducedMotion();
     const before = flip ? measureCards() : null;
     // stepping back: what the step being left made, and where it came from, is read before the DOM changes
@@ -1623,7 +1723,11 @@ export async function mountTwoPane(
       const merged = (p: StageParticipant): boolean =>
         p.kind !== 'chip' && (entryOf.get(p.node)?.objects ?? 0) > 1;
       const sizeOf = (p: StageParticipant): Size =>
-        p.kind === 'chip' ? chipSize(p) : visualSize(p.node); // a value card's size is `valueCardSize`
+        p.kind !== 'chip'
+          ? visualSize(p.node) // a value card's size is `valueCardSize`
+          : isOpen(p)
+            ? openSize(p.node)
+            : chipSize(p);
       const boxOf = (sg: StageModel, calleeOk = true): BoxSize | null => {
         if (!(
           (sg.kind === 'call' || sg.kind === 'expr' || sg.kind === 'store') &&
@@ -1879,17 +1983,36 @@ export async function mountTwoPane(
     }
     for (const [key, chip] of chipEls) {
       const it = onStage.get(key);
-      if (it && !chip.hidden)
-        chip.setAttribute(
-          'aria-label',
-          `${chip.getAttribute('aria-label') ?? ''}, ${suffixOf(it.item)}`,
-        );
+      if (!it) continue;
+      const toggle = focusOf(chip)!;
+      const suffix = suffixOf(it.item);
+      toggle.setAttribute('aria-label', `${toggle.getAttribute('aria-label') ?? ''}, ${suffix}`);
+      const body = chipBodies.get(key);
+      const p = it.item.participant;
+      if (!body || !isOpen(p)) continue;
+      // the card shows the temporary as it was made: its own value, no badge, never the current box
+      body.ctl.setState(
+        {
+          ...st,
+          visibleNodes: new Set([body.node]),
+          objectBadge: new Map(),
+          aliases: new Map(),
+          currentNode: null,
+        },
+        log,
+        { owns: new Set(), versionOf: new Map(p.token ? [[body.node, p.token]] : []) },
+      );
+      const g = focusOf(body.el);
+      if (!g) continue;
+      const name = g.getAttribute('aria-label') ?? '';
+      g.setAttribute('aria-label', `${name}, temporary, not named, ${suffix}`);
+      g.setAttribute('aria-keyshortcuts', 'I');
     }
     rove();
     applyHover();
     // the host zooms the stage to this step's plan now, so the landing places measured below are final
     sopts.fit?.();
-    if (before) flyCards(before, oldWires, left, keptIds);
+    if (before) flyCards(before, oldWires, left, keptIds, same);
     // a card that was re-parented loses focus: it keeps it, wherever it went
     if (
       hadFocus &&
@@ -1920,6 +2043,7 @@ export async function mountTwoPane(
     oldWires: Element[],
     left: { outputs: Set<string>; box: Rect | null; clones: Map<string, HTMLElement> } | null,
     keptIds: ReadonlySet<string>,
+    same: boolean,
   ): void {
     const byKey = new Map(allCards());
     const after = measureCards();
@@ -2258,13 +2382,15 @@ export async function mountTwoPane(
     }
     // the inline values sit in one block: with the outputs when the call has any, else with the inputs
     const valuesAt = (cs?.values ?? []).some((v) => v.role === 'output') ? outputAt : inputAt;
-    if (!valuesEl.hidden) play(valuesEl, appear, null, { delay: valuesAt, duration: FADE_MS });
+    // a card opened or folded redraws the same step: its values are not new
+    if (!valuesEl.hidden && !same)
+      play(valuesEl, appear, null, { delay: valuesAt, duration: FADE_MS });
   }
 
   // the card's own box: an instance card also holds its method boxes, which are separate `.md-node`s
   const focusOf = (wrap: HTMLElement): HTMLElement | null =>
     wrap.matches('.md-chipcard')
-      ? wrap
+      ? wrap.querySelector<HTMLElement>(':scope > .md-chip-toggle')
       : wrap.dataset.node !== undefined && valueOf.has(wrap.dataset.node)
         ? wrap.querySelector<HTMLElement>('.md-vcard')
         : ([...wrap.querySelectorAll<HTMLElement>('.md-node')].find(
@@ -2374,8 +2500,11 @@ export async function mountTwoPane(
     } else if (plan) {
       const by = (r: (x: StageParticipant) => boolean): void => {
         for (const it of plan!.items)
-          if (r(it.participant))
+          if (r(it.participant)) {
             add(it.participant.kind === 'chip' ? chipEls.get(it.key) : cards.get(it.key)?.wrap);
+            // a temporary shown as a card has two stops: its control, then its box
+            if (isOpen(it.participant)) add(chipBodies.get(it.key)?.el);
+          }
       };
       by((p) => p.role === 'input');
       by((p) => p.role === 'owner' || p.role === 'callee');
@@ -2386,7 +2515,8 @@ export async function mountTwoPane(
   }
   function rove(): void {
     for (const c of cards.values()) focusOf(c.wrap)?.setAttribute('tabindex', '-1');
-    for (const c of chipEls.values()) c.setAttribute('tabindex', '-1');
+    for (const c of chipEls.values()) focusOf(c)?.setAttribute('tabindex', '-1');
+    for (const b of chipBodies.values()) focusOf(b.el)?.setAttribute('tabindex', '-1');
     for (const region of ['shelf', 'stage'] as const) {
       const m = members(region);
       if (region === 'shelf')
@@ -2408,7 +2538,7 @@ export async function mountTwoPane(
     const t = ev.target;
     if (!(t instanceof Element)) return;
     const region = regionOf(t);
-    const card = t.closest('.md-card, .md-chipcard');
+    const card = t.closest('.md-card, .md-chip-body, .md-chipcard');
     if (!region || !card) return;
     const f = focusOf(card as HTMLElement);
     if (!f || f === active[region]) return;
@@ -2421,7 +2551,7 @@ export async function mountTwoPane(
     if (k.ctrlKey || k.metaKey || k.altKey || k.shiftKey || !(k.target instanceof Element)) return;
     const region = regionOf(k.target);
     if (!region) return;
-    const own = k.target.closest('.md-card');
+    const own = k.target.closest('.md-card, .md-chip-body');
     if (own instanceof HTMLElement && innerKey(k, own)) return;
     const m = members(region);
     const at = m.indexOf(k.target as HTMLElement);
@@ -2450,6 +2580,19 @@ export async function mountTwoPane(
   };
   root.addEventListener('focusin', onFocusIn);
   root.addEventListener('keydown', onKey, true);
+  // the control is a button: a click, Enter and Space all arrive here
+  const onToggle = (ev: Event): void => {
+    const t = ev.target instanceof Element ? ev.target.closest('.md-chip-toggle') : null;
+    if (!(t instanceof HTMLElement)) return;
+    t.focus({ preventScroll: true }); // Safari does not focus a clicked button
+    const node = t.dataset.chip!;
+    const key = t.parentElement!.dataset.card!;
+    if (opts.onToggleChip) return opts.onToggleChip(node, key);
+    const next = new Set(openChips);
+    if (!next.delete(node)) next.add(node);
+    controller.setOpen(next, { animate: true });
+  };
+  root.addEventListener('click', onToggle);
 
   function place(wrap: HTMLElement, r: Rect, padded: boolean): void {
     const l = padded ? CARD_PAD.l : 0;
@@ -2617,6 +2760,10 @@ export async function mountTwoPane(
   const controller: TwoPaneController = {
     setStep,
     finish: finishAnimations,
+    setOpen(next, sopts) {
+      openChips = new Set(next);
+      setStep(current, sopts);
+    },
     hover(node) {
       hovered = node;
       applyHover();
@@ -2683,7 +2830,9 @@ export async function mountTwoPane(
       finishAnimations();
       root.removeEventListener('focusin', onFocusIn);
       root.removeEventListener('keydown', onKey, true);
+      root.removeEventListener('click', onToggle);
       for (const c of cards.values()) c.ctl?.destroy();
+      for (const b of chipBodies.values()) b.ctl.destroy();
       cards.clear();
       root.remove();
     },

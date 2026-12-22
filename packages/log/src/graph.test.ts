@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildGraph, MAX_NODES } from './graph';
+import { buildGraph, chipBoxes, MAX_NODES, withChipBoxes } from './graph';
 import type { CallNode, ExprNode, GraphModel, InstanceNode, SourceNode } from './graph';
 import type { Event, EventLog, Input, Site, ValueSummary } from './types';
 import { validateLog } from './validate';
@@ -964,6 +964,19 @@ describe('folding unnamed temporaries', () => {
     expect(e3.to).toEqual({ node: f.id, port: 'in:x' });
     // named (v0.0, v2.0, v4.0) and twice-used (v5.0) objects keep boxes
     expect(insts(m).map((n) => n.versions[0]!.token)).toEqual(['v0.0', 'v2.0', 'v4.0', 'v5.0']);
+  });
+
+  test('withChipBoxes adds the box a chip would have and changes nothing else', () => {
+    const log = tempsLog();
+    const model = buildGraph(log);
+    const chip = model.edges.find((e) => e.chip)!;
+    const box = chipBoxes(log).get(chip.chip!.node)!;
+    expect(box.varName).toBeNull();
+    expect(box.versions.map((v) => v.token)).toContain(chip.chip!.token);
+    const more = withChipBoxes(model, log, new Set([chip.chip!.node]));
+    expect(more.nodes).toEqual([...model.nodes, box]);
+    expect([more.edges, more.steps]).toEqual([model.edges, model.steps]);
+    expect(withChipBoxes(model, log, new Set())).toBe(model);
   });
 
   test('fold:false and unfold give the plain graph back', () => {

@@ -389,7 +389,9 @@ describe('every fixture, every step', () => {
           );
           expect(stops.length).toBeLessThanOrEqual(1);
         }
-        const names = [...host.querySelectorAll('.md-node[aria-label], .md-chipcard, .md-vcard')]
+        const names = [
+          ...host.querySelectorAll('.md-node[aria-label], .md-chip-toggle, .md-vcard'),
+        ]
           .filter((e) => !e.closest('[hidden]') && !e.classList.contains('md-hidden'))
           .map((e) => e.getAttribute('aria-label'));
         expect(names.filter((n, k) => names.indexOf(n) !== k)).toEqual([]);
@@ -2278,4 +2280,181 @@ describe('accessible names over steps (svl-wh1)', () => {
       // every step of a long loop, both ways: slow in jsdom when the machine is busy
     }, 60_000);
   }
+});
+
+describe('a temporary shown as a card (svl-44t)', () => {
+  const chipNodes = (model: GraphModel): Set<string> =>
+    new Set(model.edges.flatMap((e) => (e.chip ? [e.chip.node] : [])));
+  const toggles = (): HTMLButtonElement[] => [
+    ...host.querySelectorAll<HTMLButtonElement>('.md-stage-canvas .md-chip-toggle'),
+  ];
+  const cross = (a: Rect, b: Rect): boolean =>
+    a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+  /** Whether the straight piece from `p` to `q` passes through the inside of `r`. */
+  const through = (p: [number, number], q: [number, number], r: Rect): boolean =>
+    Math.min(p[0], q[0]) < r.x + r.w - 1 &&
+    Math.max(p[0], q[0]) > r.x + 1 &&
+    Math.min(p[1], q[1]) < r.y + r.h - 1 &&
+    Math.max(p[1], q[1]) > r.y + 1;
+  const boxesOf = (plan: NonNullable<TwoPaneController['plan']>): [string, Rect][] => {
+    const rects: [string, Rect][] = plan.items.map((i) => [i.key, i.rect]);
+    for (const [k, c] of (plan.calls ?? []).entries())
+      if (!c.nested && !c.calleeBox) rects.push([`box#${k}`, c.rect]);
+    if (!plan.calls && plan.box && !plan.nested && !plan.calleeBox) rects.push(['box', plan.box]);
+    for (const [k, v] of (plan.valuesAll ?? (plan.values ? [plan.values] : [])).entries())
+      rects.push([`values ${k}`, v]);
+    return rects;
+  };
+  /** Wires that run through a card they do not join. */
+  const crossings = (plan: NonNullable<TwoPaneController['plan']>): number => {
+    let n = 0;
+    for (const w of plan.wires)
+      for (const [key, r] of boxesOf(plan)) {
+        if (key === w.from || key === w.to || key.startsWith('box') || key.startsWith('values'))
+          continue;
+        if (w.points.some((p, k) => k > 0 && through(w.points[k - 1]!, p, r))) n++;
+      }
+    return n;
+  };
+  const wireIds = (plan: TwoPaneController['plan']): string[] =>
+    (plan?.wires ?? []).map((w) => `${w.from}>${w.to}|${w.edge}`).sort();
+  const keys = (plan: TwoPaneController['plan']): string[] =>
+    (plan?.items ?? []).map((i) => i.key).sort();
+
+  test('every chip of every fixture opens: nothing overlaps, no wire is added or crosses a card, nothing shows early', async () => {
+    let opened = 0;
+    for (const name of names) {
+      const { model } = await open(name);
+      const all = chipNodes(model);
+      for (let s = 1; s <= model.steps.length; s++) {
+        tp!.setOpen(new Set());
+        tp!.setStep(s);
+        const folded = tp!.plan;
+        const shelf = [...host.querySelectorAll('.md-slot:not([hidden])')].length;
+        const before = folded ? { keys: keys(folded), wires: wireIds(folded) } : null;
+        const crossed = folded ? crossings(folded) : 0;
+        if (!before || !folded!.items.some((i) => i.participant.kind === 'chip')) continue;
+        tp!.setOpen(all);
+        const plan = tp!.plan!;
+        const at = `${name} step ${s}`;
+        // the same step, the same cards and wires, the same shelf: only sizes and places differ
+        expect(tp!.step).toBe(s);
+        expect(keys(plan), at).toEqual(before.keys);
+        expect(wireIds(plan), at).toEqual(before.wires);
+        expect(host.querySelectorAll('.md-slot:not([hidden])')).toHaveLength(shelf);
+        const chips = plan.items.filter((i) => i.participant.kind === 'chip');
+        expect(toggles()).toHaveLength(chips.length);
+        for (const chip of chips) {
+          opened++;
+          const wrap = tp!.card(chip.key)!;
+          const box = wrap.querySelector('g.md-node')!;
+          expect(box.classList.contains('md-hidden'), at).toBe(false);
+          expect(box.getAttribute('aria-label')).toContain('temporary');
+          expect(wrap.querySelector('.md-chip-toggle')!.textContent).toContain('temporary');
+          expect(wrap.textContent).not.toMatch(/stage/i);
+        }
+        const rects = boxesOf(plan);
+        for (let i = 0; i < rects.length; i++) {
+          const [ka, ra] = rects[i]!;
+          expect(ra.x >= 0 && ra.y >= 0, at).toBe(true);
+          expect(ra.x + ra.w).toBeLessThanOrEqual(plan.width);
+          expect(ra.y + ra.h).toBeLessThanOrEqual(plan.height);
+          for (let j = i + 1; j < rects.length; j++)
+            if (cross(ra, rects[j]![1])) throw new Error(`${at}: ${ka} overlaps ${rects[j]![0]}`);
+        }
+        expect(crossings(plan), at).toBeLessThanOrEqual(crossed);
+      }
+      tp!.destroy();
+      host.remove();
+    }
+    expect(opened).toBeGreaterThan(20);
+  }, 240000);
+
+  /** The first step of `golden_linreg` with a chip on the stage, and that chip. */
+  async function atChip(): Promise<{ model: GraphModel; log: EventLog; step: number }> {
+    const { model, log } = await open('golden_linreg');
+    for (let s = 1; s <= model.steps.length; s++) {
+      tp!.setStep(s);
+      if (toggles().length) return { model, log, step: s };
+    }
+    throw new Error('no chip');
+  }
+
+  test('the control opens and folds: state, name, focus, and the card says what an object card says', async () => {
+    const { step } = await atChip();
+    const before = JSON.stringify(tp!.plan);
+    const toggle = toggles()[0]!;
+    const key = toggle.parentElement!.dataset.card!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toMatch(/^temporary .*not named/);
+    toggle.click();
+    expect(toggles()[0]).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(toggle);
+    const card = tp!.card(key)!;
+    expect(card.querySelector('.md-pill-text')!.textContent).toBe('DF');
+    expect(card.textContent).toMatch(/shape.*columns/s);
+    expect(card.querySelector('.md-mod-tag')).not.toBeNull();
+    expect(card.querySelector('g.md-node')!.getAttribute('aria-label')).toContain(
+      'press question mark for documentation',
+    );
+    expect(tp!.step).toBe(step);
+    toggle.click();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+    expect(card.querySelector('g.md-node')).toBeNull();
+    expect(JSON.stringify(tp!.plan)).toBe(before);
+  });
+
+  test('arrows go from the control to the box, I selects it, and there is one Tab stop', async () => {
+    const log = readLog('golden_linreg');
+    const model = buildGraph(log, { expanded: new Set() });
+    host = document.createElement('div');
+    document.body.append(host);
+    const picked: string[] = [];
+    tp = await mountTwoPane(host, model, log, {
+      measure,
+      open: chipNodes(model),
+      onSelectNode: (id) => picked.push(id),
+    });
+    for (let s = 1; s <= model.steps.length && !toggles().length; s++) tp.setStep(s);
+    const toggle = toggles()[0]!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const press = (on: Element, k: string): void => {
+      on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    };
+    toggle.focus();
+    press(toggle, 'ArrowRight');
+    const box = document.activeElement!;
+    expect(box.matches('g.md-node')).toBe(true);
+    expect(toggle.parentElement!.contains(box)).toBe(true);
+    expect(box.getAttribute('tabindex')).toBe('0');
+    expect(
+      [...host.querySelectorAll('.md-stage-canvas [tabindex="0"]')].filter(
+        (e) => !e.closest('.md-hidden'),
+      ),
+    ).toHaveLength(1);
+    press(box, 'i');
+    expect(picked).toEqual([box.getAttribute('data-node')]);
+    press(box, 'ArrowLeft');
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  test('a card stays open across steps, and the host can take over the control', async () => {
+    const log = readLog('golden_linreg');
+    const model = buildGraph(log, { expanded: new Set() });
+    host = document.createElement('div');
+    document.body.append(host);
+    const asked: string[] = [];
+    tp = await mountTwoPane(host, model, log, { measure, onToggleChip: (n) => asked.push(n) });
+    for (let s = 1; s <= model.steps.length && !toggles().length; s++) tp.setStep(s);
+    const step = tp.step;
+    toggles()[0]!.click();
+    expect(asked).toHaveLength(1);
+    expect(toggles()[0]!.getAttribute('aria-expanded')).toBe('false');
+    tp.setOpen(new Set(asked));
+    tp.setStep(model.steps.length);
+    tp.setStep(step);
+    expect(toggles()[0]!.getAttribute('aria-expanded')).toBe('true');
+  });
 });

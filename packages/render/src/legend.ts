@@ -307,7 +307,7 @@ export const TWO_PANE_LEGEND_ITEMS: LegendItem[] = [
   {
     id: 'temporary',
     covers: ['chip'],
-    label: 'temporary: a value that was never named',
+    label: 'temporary: a value that was never named (+ shows its card)',
     level: 'basic',
     cls: 'md-chip',
     draw: (mk) => [mk('rect', { x: 3, y: 4, width: 38, height: 16, rx: 8 }, 'md-chip-bg')],

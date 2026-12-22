@@ -101,6 +101,7 @@ export function TwoPaneView({
   const { openDocs, docsPanel } = useDocs();
   const openDocsRef = useRef(openDocs);
   openDocsRef.current = openDocs;
+  const toggleRef = useRef<(node: string, key: string) => void>(() => undefined);
 
   const [mounted, setMounted] = useState<{ model: GraphModel; log: EventLog } | null>(null);
   const [head, setHead] = useState<HTMLElement | null>(null);
@@ -132,6 +133,8 @@ export function TwoPaneView({
         onSelectNode: (id) => useStore.getState().selectNode(id),
         onOpenDocs: (t, nodeId) => openDocsRef.current(t, nodeId),
         elk: elkRef.current,
+        open: useStore.getState().openChips,
+        onToggleChip: (node, key) => toggleRef.current(node, key),
         pane: (shelfW) => {
           shelfWidth.current = shelfW;
           return stagePane(host, shelfW);
@@ -269,6 +272,33 @@ export function TwoPaneView({
       sec.dataset.overflow = '';
     else delete sec.dataset.overflow;
   }, []);
+
+  // ---- svl-44t: a temporary's chip opens into its card, and folds again
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  toggleRef.current = (node, key) => {
+    const ctl = ctlRef.current;
+    const sec = ctl?.stageEl.parentElement;
+    if (!ctl || !sec) return;
+    useStore.getState().toggleChip(node);
+    const open = useStore.getState().openChips;
+    // The zoom and the scroll stay, so that nothing is rescaled and what comes before the pressed card does not
+    // move; then the pane scrolls just far enough to show the whole card (before its landing place is measured).
+    const fit = () => {
+      const card = ctl.card(key);
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      const view = sec.getBoundingClientRect();
+      const head = sec.querySelector<HTMLElement>('.stage-head')?.offsetHeight ?? 0;
+      const y = r.top - view.top + sec.scrollTop;
+      const x = r.left - view.left + sec.scrollLeft;
+      sec.scrollTop = reveal(sec.scrollTop, sec.clientHeight, y, y + r.height, head);
+      sec.scrollLeft = reveal(sec.scrollLeft, sec.clientWidth, x, x + r.width);
+    };
+    ctl.setOpen(open, { animate: true, fit });
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => fitStage({ zoom: false }), ANIMATION_SETTLE_MS);
+  };
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
 
   // ---- zoom (svl-qad): the drawing scales, the plan does not
   /** With nothing drawn there is no zooming: a level changed unseen would apply to the next run. */
@@ -416,7 +446,8 @@ export function TwoPaneView({
     if (!host || !mounted) return;
     const wireAt = (e: PointerEvent | MouseEvent): string | null => {
       const ctl = ctlRef.current;
-      if (!ctl || !(e.target instanceof Element) || e.target.closest('.md-card')) return null;
+      if (!ctl || !(e.target instanceof Element) || e.target.closest('.md-card, .md-chipcard'))
+        return null;
       const r = ctl.stageEl.getBoundingClientRect();
       const p = canvasPoint(e.clientX, e.clientY, r, scale.current);
       return nearestWire(ctl.plan, p.x, p.y)?.edge ?? null;

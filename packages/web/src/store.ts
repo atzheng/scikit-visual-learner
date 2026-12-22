@@ -51,6 +51,12 @@ export interface AppState {
   unfolded: ReadonlySet<string>;
   /** Expands one chip to its box, selects the box. */
   unfold(id: string): void;
+  /**
+   * svl-44t: the folded temporaries the two-pane view shows as cards (`GEdge.chip.node`). The model is not
+   * rebuilt. Lasts as long as the run's result; a new run folds them all.
+   */
+  openChips: ReadonlySet<string>;
+  toggleChip(id: string): void;
   run(): Promise<void>;
   stop(): void;
   restart(): Promise<void>;
@@ -109,6 +115,15 @@ export const useStore = create<AppState>()((set, get) => ({
     set({ showAllObjects: on, unfolded: new Set() });
     rebuild();
   },
+  openChips: new Set(),
+  toggleChip: (id) =>
+    set((s) => {
+      const openChips = new Set(s.openChips);
+      const folded = openChips.delete(id);
+      if (!folded) openChips.add(id);
+      // its attribute panel goes with a folded card
+      return { openChips, ...(folded && s.selection.node === id && { selection: {} }) };
+    }),
   unfolded: new Set(),
   unfold: (id) => {
     set((s) => ({ unfolded: new Set([...s.unfolded, id]), selection: { node: id, pinned: true } }));
@@ -123,6 +138,7 @@ export const useStore = create<AppState>()((set, get) => ({
       elapsedMs: 0,
       runSeq: s.runSeq + 1,
       unfolded: new Set(),
+      openChips: new Set(),
       runSource: s.source,
       // Nothing of the previous run may be linked against the new source text.
       log: null,
