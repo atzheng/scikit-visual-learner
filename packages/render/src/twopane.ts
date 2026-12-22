@@ -30,7 +30,7 @@ import { layout, typeText } from './layout';
 import type { Laid, LaidNode, Measure } from './layout';
 import { mount } from './mount';
 import type { DiagramController, MountOptions } from './mount';
-import { attrRowsFor, moreMethodsFor, SVG_NS, wireTypeLabel, roundedPath } from './svg';
+import { attrRowsFor, methodDocTarget, moreMethodsFor, nodeDocTarget, SVG_NS, wireTypeLabel, roundedPath } from './svg';
 import type { MethodDocTarget } from './svg';
 
 /** Room around a card's box inside its element: the "x3" badge above, a status message below. */
@@ -1507,8 +1507,36 @@ export async function mountTwoPane(
     onSelectNode: (id) => opts.onSelectNode?.(id),
     onHoverEdge: () => undefined,
     onClickEdge: () => undefined,
-    onOpenDocs: opts.onOpenDocs,
+    onOpenDocs:
+      opts.onOpenDocs &&
+      ((target, nodeId) => {
+        // a callee's card on the stage is the call box: it documents the call, not the block on the shelf
+        const call = calledBy(nodeId);
+        const own = call && nodeDocTarget(model, call);
+        if (own) opts.onOpenDocs!(own, call.id);
+        else opts.onOpenDocs!(withModule(target, nodeId), nodeId);
+      }),
   };
+  /**
+   * An instance card draws a graph without the constructor box, which says where the class comes from:
+   * take that from the whole graph.
+   */
+  function withModule(target: MethodDocTarget, nodeId: string): MethodDocTarget {
+    const n = byId.get(nodeId);
+    if (n?.kind !== 'instance') return target;
+    const { module, site } = methodDocTarget(model, n, '');
+    return { ...target, module: module ?? target.module, ...(site !== undefined && { site }) };
+  }
+  /** The call whose box the card of `nodeId` is now, if it is a callee's card standing on the stage. */
+  function calledBy(nodeId: string): GNode | undefined {
+    for (const { item, card } of onStage.values()) {
+      if (card?.node !== nodeId || item.participant.role !== 'callee') continue;
+      const pc = item.call === undefined ? plan : plan?.calls?.find((c) => c.call === item.call);
+      if (!pc?.calleeBox) continue;
+      return byId.get(stageOf(item)?.node ?? '');
+    }
+    return undefined;
+  }
 
   /** The names a value card shows are those holding the value at the step: `a, b = 1.43` (event null: the end of the run). */
   function paintValue(box: HTMLElement, value: ValueCard, event: number | null): void {

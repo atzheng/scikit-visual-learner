@@ -471,6 +471,27 @@ describe('docs', () => {
     expect(docRequests(w)).toHaveLength(2);
   });
 
+  test('"no documentation" is asked again: a later run may have loaded the module', async () => {
+    const r = rig();
+    const w = r.workers[0] as FakeWorker;
+    ready(w);
+    const t = { module: null, name: 'sklearn.svm' };
+    const a = r.client.docs(t);
+    w.emit({
+      type: 'docs',
+      reqId: docRequests(w)[0]?.reqId ?? 0,
+      doc: { ...doc('sklearn.svm'), source: 'none' },
+    });
+    await a;
+    void r.client.docs(t);
+    expect(docRequests(w)).toHaveLength(2);
+  });
+
+  test('a student definition is keyed by its line too', () => {
+    const t = { module: '__main__', name: 'f', source: 'a' };
+    expect(docKey({ ...t, line: 1 })).not.toBe(docKey({ ...t, line: 4 }));
+  });
+
   test('answers match requests by id', async () => {
     const r = rig();
     const w = r.workers[0] as FakeWorker;

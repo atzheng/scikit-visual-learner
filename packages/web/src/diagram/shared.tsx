@@ -53,7 +53,8 @@ export function useDocs() {
   }, []);
   const openDocs = useCallback((t: MethodDocTarget, nodeId: string) => {
     docsOpener.current ??= document.activeElement;
-    setDocs({ target: docRequest(t, useStore.getState().runSource), nodeId });
+    const { runSource, log } = useStore.getState();
+    setDocs({ target: docRequest(t, runSource, log), nodeId });
   }, []);
   const docsPanel = docs ? (
     <DocsPanel

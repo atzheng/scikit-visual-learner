@@ -271,6 +271,54 @@ describe('mount', () => {
     expect(seen).toBe(2); // load and Pipeline; pipe.run is a method, so it has no callee
   });
 
+  test('"?" on a callee card: the call on the stage, the import on the shelf (svl-2k0)', async () => {
+    const log = readLog('golden_linreg');
+    const model = buildGraph(log, { expanded: new Set() });
+    host = document.createElement('div');
+    document.body.append(host);
+    const opened: string[] = [];
+    tp = await mountTwoPane(host, model, log, { measure, onOpenDocs: (t) => opened.push(t.name) });
+    const ask = (node: string): void => {
+      tp!
+        .card(node)!
+        .querySelector(`g.md-node[data-node="${node}"]`)!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    };
+    let asked = false;
+    for (let s = 1; s <= model.steps.length && !asked; s++) {
+      const stage = stageAt(model, log, s);
+      const callee = stage?.participants.find((p) => p.role === 'callee');
+      const call = model.nodes.find((n) => n.id === stage?.node);
+      if (!callee || call?.kind !== 'call') continue;
+      tp.setStep(s);
+      ask(callee.node);
+      expect(opened).toEqual([call.name]);
+      tp.setStep(model.steps.length);
+      if (slot(callee.node).dataset.state === 'stage') continue;
+      ask(callee.node);
+      expect(opened[1]).toBe((model.nodes.find((n) => n.id === callee.node) as { name: string }).name);
+      asked = true;
+    }
+    expect(asked).toBe(true);
+  });
+
+  test('an instance card says where its class comes from (svl-2k0)', async () => {
+    const log = readLog('golden_linreg');
+    const model = buildGraph(log, { expanded: new Set() });
+    host = document.createElement('div');
+    document.body.append(host);
+    const opened: (string | null)[] = [];
+    tp = await mountTwoPane(host, model, log, { measure, onOpenDocs: (t) => opened.push(t.module) });
+    tp.setStep(model.steps.length);
+    const inst = model.nodes.find(
+      (n) => n.kind === 'instance' && n.className === 'LinearRegression',
+    )!;
+    tp.card(inst.id)!
+      .querySelector(`g.md-node[data-node="${inst.id}"]`)!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    expect(opened).toEqual(['sklearn.linear_model._base']);
+  });
+
   test('a def step shows the function card with its signature, and a class its methods', async () => {
     const { model } = await open('edge_student_fn');
     const stepOf = (name: string): number =>

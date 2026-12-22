@@ -3,24 +3,27 @@
 
 Everything comes from the docstrings installed in the interpreter, so it works offline and matches the
 running versions. Student code is never executed: student definitions are read from the source text with
-``ast``. The only network-adjacent output is a plain URL string the UI shows as a link.
+``ast``. Nothing is imported: library targets are looked up in ``sys.modules`` and module namespaces (never
+through a module's ``__getattr__``), so a lookup leaves the program as it was. The only network-adjacent output is a plain URL string the UI shows as a link.
 
 ``docs(module, name, source=None)`` returns a JSON-able dict (the ``Doc`` type in ``@machines/log``)::
 
-    {qualname, kind: 'function'|'class'|'method'|'attribute', signature: str|None, summary, description,
+    {qualname, kind: 'function'|'class'|'method'|'attribute'|'module', signature: str|None, summary, description,
      sections: [{title, kind: 'entries'|'seealso'|'text'|'examples', ...}], url: str|None,
      source: 'numpydoc'|'plain'|'none'}
 """
 
 from __future__ import annotations
 
+import annotationlib
 import ast
 import builtins
-import importlib
 import inspect
 import re
 import sys
 import textwrap
+import types
+from collections.abc import Iterator
 from typing import Any
 
 # -- numpydoc parser -------------------------------------------------------------------------
@@ -238,6 +241,19 @@ def doc_url(qualname: str, kind: str, versions: dict[str, str]) -> str | None:
             kind = "function"
         else:
             return doc_url(".".join(parts[:-1]), "class", versions)
+    if kind == "module":
+        # only the pages whose address is certain: scikit-learn's API pages, and the pandas and numpy indexes
+        ver = _short(versions.get(root, ""), 2 if root != "pandas" else 3)
+        if ver is None:
+            return None
+        if root == "sklearn":
+            page = "index" if len(parts) == 1 else qualname
+            return f"https://scikit-learn.org/{ver}/api/{page}.html"
+        if root == "pandas" and len(parts) == 1:
+            return f"https://pandas.pydata.org/pandas-docs/version/{ver}/reference/index.html"
+        if root == "numpy" and len(parts) == 1:
+            return f"https://numpy.org/doc/{ver}/reference/index.html"
+        return None
     if root == "builtins":
         return _builtin_url(parts[1:], kind, versions.get("python", ""))
     v = versions.get(root if root != "sklearn" else "sklearn", "")
@@ -315,6 +331,22 @@ def _module_prefixes(modname: str) -> list[str]:
     return [".".join(parts[: i + 1]) for i in range(len(parts))]
 
 
+def _namespace(mod: Any) -> dict[str, Any]:
+    """A loaded module's own namespace, read without its (or a subclass's) ``__getattr__``."""
+    if mod is None or not issubclass(type(mod), types.ModuleType):
+        return {}
+    return types.ModuleType.__getattribute__(mod, "__dict__")
+
+
+_MISSING = object()
+
+
+def _member(modname: str, name: str) -> Any:
+    """What ``from modname import name`` would give from what is loaded now, else ``_MISSING``."""
+    value = _namespace(sys.modules.get(modname)).get(name, _MISSING)
+    return sys.modules.get(f"{modname}.{name}", _MISSING) if value is _MISSING else value
+
+
 def _public_owner(obj: Any, fallback_module: str, qual_root: str) -> str:
     """The documented dotted path of the top-level object ``qual_root`` (``sklearn.linear_model.Ridge``).
 
@@ -326,37 +358,60 @@ def _public_owner(obj: Any, fallback_module: str, qual_root: str) -> str:
     if not isinstance(modname, str):
         modname = fallback_module
     for prefix in _module_prefixes(modname):
-        mod = sys.modules.get(prefix)
-        if mod is not None and getattr(mod, qual_root, None) is obj:
+        if _namespace(sys.modules.get(prefix)).get(qual_root, _MISSING) is obj:
             return f"{prefix}.{qual_root}"
     kept = [p for p in modname.split(".") if not p.startswith("_")]
     return ".".join([*kept, qual_root]) if kept else qual_root
 
 
-def _import(modname: str) -> Any:
-    try:
-        return sys.modules.get(modname) or importlib.import_module(modname)
-    except Exception:  # noqa: BLE001 - any import failure means "not resolvable"
-        return None
-
-
 def _find_root(module: str | None, name: str) -> tuple[Any, str, str, list[str]] | None:
-    """(object, module it was found in, its qualname, remaining attribute path) for the top-level object."""
+    """(object, module it was found in, its qualname, remaining attribute path) for the top-level object.
+
+    Only loaded modules are looked at. ``found in`` is '' when ``name`` is itself a module.
+    """
     parts = name.split(".")
     if module in (None, "builtins") and hasattr(builtins, parts[0]) and (module or len(parts) == 1):
         return getattr(builtins, parts[0]), "builtins", parts[0], parts[1:]
     if module:
         for cand in reversed(_module_prefixes(module)):
-            mod = _import(cand)
-            if mod is not None and hasattr(mod, parts[0]):
-                return getattr(mod, parts[0]), cand, parts[0], parts[1:]
+            obj = _member(cand, parts[0])
+            if obj is not _MISSING:
+                return obj, cand, parts[0], parts[1:]
         return None
-    # No module: ``name`` is a full dotted path; import the longest module prefix.
+    # No module: ``name`` is a full dotted path, of a member of a loaded module or of a module itself.
     for i in range(len(parts) - 1, 0, -1):
-        mod = _import(".".join(parts[:i]))
-        if mod is not None and hasattr(mod, parts[i]):
-            return getattr(mod, parts[i]), ".".join(parts[:i]), parts[i], parts[i + 1 :]
-    return None
+        prefix = ".".join(parts[:i])
+        obj = _member(prefix, parts[i])
+        if obj is not _MISSING:
+            return obj, prefix, parts[i], parts[i + 1 :]
+    mod = sys.modules.get(name)
+    return None if mod is None else (mod, "", name, [])
+
+
+def _is_documentable(obj: Any) -> bool:
+    """A module, class or function. A value (``numpy.pi``) would otherwise show its type's docstring."""
+    cls = type(obj)
+    return (
+        issubclass(cls, (types.ModuleType, type))
+        or inspect.isroutine(obj)
+        or (cls.__name__ == "ufunc" and cls.__module__ == "numpy")
+    )
+
+
+def _module_doc(name: str, mod: Any) -> dict[str, Any]:
+    namespace = _namespace(mod)
+    doc = namespace.get("__doc__")
+    doc = inspect.cleandoc(doc) if isinstance(doc, str) else ""
+    # many packages open with an underlined title ("NumPy\n====="): it is not the summary
+    doc = re.sub(r"\*\*(?=\S)([^*]+?)(?<=\S)\*\*", r"\1", doc)  # bold
+    doc = re.sub(r"\A\s*(?:[=\-]{3,}[ \t]*\n)?[^\n]+\n[=\-]{3,}[ \t]*(?:\n|\Z)", "", doc)
+    exported = namespace.get("__all__")
+    members = (
+        sorted({m for m in exported if isinstance(m, str) and not m.startswith("_")}, key=str.lower)
+        if isinstance(exported, (list, tuple))
+        else []
+    )
+    return {"qualname": name, "kind": "module", "signature": None, "doc": doc, "members": members}
 
 
 def _own_doc(obj: Any) -> str:
@@ -373,13 +428,20 @@ def _own_doc(obj: Any) -> str:
     return inspect.getdoc(obj) or ""
 
 
+_LIBRARIES = frozenset({"sklearn", "pandas", "numpy", "scipy", "matplotlib"})
+
+
 def _signature(obj: Any, is_method: bool, label: str) -> str | None:
     try:
         target = obj.fget if isinstance(obj, property) and obj.fget else obj
         if isinstance(obj, property):
             return None
-        sig = inspect.signature(target)
-    except TypeError, ValueError:
+        # Annotations are expressions that run when read: only a library's may.
+        root = str(getattr(target, "__module__", None) or "builtins").partition(".")[0]
+        ours = root in _LIBRARIES or root in sys.stdlib_module_names
+        fmt = annotationlib.Format.VALUE if ours else annotationlib.Format.STRING
+        sig = inspect.signature(target, annotation_format=fmt)
+    except Exception:  # noqa: BLE001 - no signature is fine
         return None
     params = list(sig.parameters.values())
     if is_method and params and params[0].name in ("self", "cls"):
@@ -394,12 +456,22 @@ def _library_doc(module: str | None, name: str) -> dict[str, Any] | None:
     root_obj, found_in, first, rest = found
     obj: Any = root_obj
     for part in rest:
-        try:
-            obj = inspect.getattr_static(obj, part) if isinstance(obj, type) else getattr(obj, part)
-        except AttributeError:
+        if issubclass(type(obj), types.ModuleType):
+            obj = _member(_namespace(obj).get("__name__", ""), part)
+        elif issubclass(type(obj), type):
+            obj = inspect.getattr_static(obj, part, _MISSING)
+        else:
+            return None
+        if obj is _MISSING:
             return None
         if isinstance(obj, (staticmethod, classmethod)):
             obj = obj.__func__
+    if issubclass(type(obj), types.ModuleType):
+        return _module_doc(_namespace(obj).get("__name__", name), obj)
+    if not rest and not _is_documentable(obj):
+        return None
+    if getattr(obj, "__module__", None) == "__main__":
+        return None  # a student object put into a library namespace: not the library's documentation
     if found_in == "builtins":
         public = "builtins." + ".".join([first, *rest])
     else:
@@ -456,10 +528,7 @@ def _library_attr_doc(module: str | None, name: str) -> dict[str, Any] | None:
         return None
     owner: Any = root_obj
     for part in rest[:-1]:
-        try:
-            owner = inspect.getattr_static(owner, part) if isinstance(owner, type) else None
-        except AttributeError:
-            return None
+        owner = inspect.getattr_static(owner, part, None) if isinstance(owner, type) else None
     if not isinstance(owner, type):
         return None
     attr = rest[-1]
@@ -484,7 +553,20 @@ def _library_attr_doc(module: str | None, name: str) -> dict[str, Any] | None:
     }
 
 
-def _student_attr_doc(name: str, source: str | None) -> dict[str, Any] | None:
+_Def = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+
+
+def _defs_in(node: ast.AST) -> Iterator[_Def]:
+    """The ``def`` / ``class`` statements of one scope, under ``if``, ``try``, loops and ``with`` too."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            yield child
+        elif isinstance(child, (ast.stmt, ast.excepthandler, ast.match_case)):
+            yield from _defs_in(child)
+
+
+def _student_node(name: str, source: str | None, line: int | None) -> _Def | None:
+    """The one definition ``name`` can mean, else None. ``line`` picks the outermost one of several."""
     if not source:
         return None
     try:
@@ -492,43 +574,46 @@ def _student_attr_doc(name: str, source: str | None) -> dict[str, Any] | None:
     except SyntaxError:
         return None
     node: ast.AST = tree
-    parts = name.split(".")
-    if len(parts) < 2:
-        return None
-    for part in parts[:-1]:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.ClassDef) and child.name == part:
-                node = child
-                break
-        else:
+    for depth, part in enumerate(name.split(".")):
+        found = [c for c in _defs_in(node) if c.name == part]
+        # a property's setter and deleter repeat its name
+        found = [
+            c
+            for c in found
+            if not any(
+                isinstance(d, ast.Attribute) and d.attr in ("setter", "deleter")
+                for d in c.decorator_list
+            )
+        ]
+        if depth == 0 and line is not None:
+            found = [
+                c
+                for c in found
+                if min([c.lineno, *(d.lineno for d in c.decorator_list)]) <= line <= c.lineno
+            ]
+        if len(found) != 1:
             return None
+        node = found[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    return node
+
+
+def _student_attr_doc(name: str, source: str | None, line: int | None) -> dict[str, Any] | None:
+    owner, _, attr = name.rpartition(".")
+    if not owner:
+        return None
+    node = _student_node(owner, source, line)
     if not isinstance(node, ast.ClassDef):
         return None
-    entry = _entry_for(ast.get_docstring(node, clean=False) or "", parts[-1])
+    entry = _entry_for(ast.get_docstring(node, clean=False) or "", attr)
     return {"qualname": name, "kind": "attribute", "signature": None, "entry": entry, "doc": ""}
 
 
-def _student_doc(name: str, source: str | None) -> dict[str, Any] | None:
-    if not source:
+def _student_doc(name: str, source: str | None, line: int | None) -> dict[str, Any] | None:
+    node = _student_node(name, source, line)
+    if node is None:
         return None
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return None
-    node: ast.AST = tree
     parts = name.split(".")
-    for part in parts:
-        for child in ast.iter_child_nodes(node):
-            if (
-                isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-                and child.name == part
-            ):
-                node = child
-                break
-        else:
-            return None
-    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return None
     doc = ast.get_docstring(node, clean=False) or ""
     kind = (
         "class" if isinstance(node, ast.ClassDef) else ("method" if len(parts) > 1 else "function")
@@ -555,20 +640,30 @@ def _ast_sig(label: str, args: ast.arguments, drop_self: bool, returns: ast.expr
 
 
 def docs(
-    module: str | None, name: str, source: str | None = None, attr: bool = False
+    module: str | None,
+    name: str,
+    source: str | None = None,
+    attr: bool = False,
+    line: int | None = None,
 ) -> dict[str, Any]:
     """Documentation for the callee ``name`` defined in ``module`` (an event's ``module`` and ``name``).
 
     ``attr`` says the last part of ``name`` is an attribute (a constructor parameter, a fitted attribute or a
-    property of the class before it), not a method. ``module`` is None when ``name`` is a full dotted path. Student definitions (module ``__main__`` or
-    ``<student>``) are read from ``source``. Never runs student code and never raises.
+    property of the class before it), not a method. ``module`` is None when ``name`` is a full dotted path, which may
+    name a module. Student definitions (module ``__main__`` or ``<student>``) are read from ``source``; ``line``
+    is the line of the ``def`` / ``class`` statement meant, and without it a name defined twice has no docs.
+    Never runs student code, never imports and never raises.
     """
     try:
         student = module in ("__main__", "<student>")
         if attr:
-            info = _student_attr_doc(name, source) if student else _library_attr_doc(module, name)
+            info = (
+                _student_attr_doc(name, source, line)
+                if student
+                else _library_attr_doc(module, name)
+            )
         else:
-            info = _student_doc(name, source) if student else _library_doc(module, name)
+            info = _student_doc(name, source, line) if student else _library_doc(module, name)
     except Exception:  # noqa: BLE001 - documentation must never break the page
         info = None
     if info is None:
@@ -595,6 +690,11 @@ def docs(
         }
     else:
         parsed = parse_numpydoc(info["doc"])
+    if info.get("members"):
+        listing = ", ".join(f"`{m}`" for m in info["members"])
+        parsed["sections"].append({"title": "Public members", "kind": "text", "text": listing})
+        if parsed["source"] == "none":
+            parsed["source"] = "plain"
     url = (
         None
         if student or (attr and parsed["source"] == "none")
