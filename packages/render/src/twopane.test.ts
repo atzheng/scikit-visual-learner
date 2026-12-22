@@ -296,7 +296,9 @@ describe('mount', () => {
       tp.setStep(model.steps.length);
       if (slot(callee.node).dataset.state === 'stage') continue;
       ask(callee.node);
-      expect(opened[1]).toBe((model.nodes.find((n) => n.id === callee.node) as { name: string }).name);
+      expect(opened[1]).toBe(
+        (model.nodes.find((n) => n.id === callee.node) as { name: string }).name,
+      );
       asked = true;
     }
     expect(asked).toBe(true);
@@ -308,7 +310,10 @@ describe('mount', () => {
     host = document.createElement('div');
     document.body.append(host);
     const opened: (string | null)[] = [];
-    tp = await mountTwoPane(host, model, log, { measure, onOpenDocs: (t) => opened.push(t.module) });
+    tp = await mountTwoPane(host, model, log, {
+      measure,
+      onOpenDocs: (t) => opened.push(t.module),
+    });
     tp.setStep(model.steps.length);
     const inst = model.nodes.find(
       (n) => n.kind === 'instance' && n.className === 'LinearRegression',

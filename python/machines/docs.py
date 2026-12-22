@@ -471,7 +471,9 @@ def _library_doc(module: str | None, name: str) -> dict[str, Any] | None:
     if not rest and not _is_documentable(obj):
         return None
     if getattr(obj, "__module__", None) == "__main__":
-        return None  # a student object put into a library namespace: not the library's documentation
+        return (
+            None  # a student object put into a library namespace: not the library's documentation
+        )
     if found_in == "builtins":
         public = "builtins." + ".".join([first, *rest])
     else:

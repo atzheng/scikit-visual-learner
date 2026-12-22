@@ -191,15 +191,9 @@ def test_doc_url_none_cases() -> None:
 
 
 def test_pinned_versions_match_the_url_tests() -> None:
-    import matplotlib
-    import pandas
-    import scipy
-    import sklearn
-
     v = library_versions()
     assert v["sklearn"] == V["sklearn"] and v["pandas"] == V["pandas"]
     assert v["scipy"] == V["scipy"] and v["matplotlib"] == matplotlib.__version__ == V["matplotlib"]
-    assert pandas and scipy and sklearn
 
 
 def test_linear_regression_class() -> None:
@@ -505,7 +499,11 @@ def test_student_class_attributes() -> None:
 @pytest.mark.parametrize(
     ("name", "qualname", "kind"),
     [
-        ("sklearn.model_selection.train_test_split", "sklearn.model_selection.train_test_split", "function"),
+        (
+            "sklearn.model_selection.train_test_split",
+            "sklearn.model_selection.train_test_split",
+            "function",
+        ),
         ("pandas.read_csv", "pandas.read_csv", "function"),
         ("numpy.zeros", "numpy.zeros", "function"),
         ("numpy.sqrt", "numpy.sqrt", "function"),

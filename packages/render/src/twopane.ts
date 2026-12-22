@@ -30,7 +30,15 @@ import { layout, typeText } from './layout';
 import type { Laid, LaidNode, Measure } from './layout';
 import { mount } from './mount';
 import type { DiagramController, MountOptions } from './mount';
-import { attrRowsFor, methodDocTarget, moreMethodsFor, nodeDocTarget, SVG_NS, wireTypeLabel, roundedPath } from './svg';
+import {
+  attrRowsFor,
+  methodDocTarget,
+  moreMethodsFor,
+  nodeDocTarget,
+  SVG_NS,
+  wireTypeLabel,
+  roundedPath,
+} from './svg';
 import type { MethodDocTarget } from './svg';
 
 /** Room around a card's box inside its element: the "x3" badge above, a status message below. */
