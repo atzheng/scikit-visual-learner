@@ -25,6 +25,7 @@ import { clampStep, nodeForSite, stepForKey } from '../timeline/steps';
 import './diagram.css';
 import { followNodes, followView, READABLE_K, unionRect } from './follow';
 import { LegendPanel, useLegendOpen } from './LegendPanel';
+import { diagramNotice } from './notice';
 import { ensureVisible, fitView, panBy, zoomAt, type View } from './panzoom';
 import { Relayouter, layoutSignature, stickyTier, type Tier } from './pipeline';
 import { tooManyMessage } from './runBanner';
@@ -437,7 +438,14 @@ function FullDiagram({
   };
 
   const truncated = shown?.model.truncated;
-  const empty = shown !== null && shown.model.nodes.length === 0;
+  const notice = diagramNotice({
+    running,
+    mounted: shown !== null,
+    visible: shown !== null && shown.model.nodes.length > 0,
+    failed: layoutError !== null,
+    model,
+    nothing: model !== null && model.nodes.length === 0,
+  });
   return (
     <section className="diagram-pane" aria-label="Diagram">
       <div className="diagram-tools">
@@ -512,11 +520,13 @@ function FullDiagram({
           onClickCapture={onClickCapture}
         >
           <div ref={stageRef} className="diagram-stage" />
-          {!shown && !running && (
+          {notice === 'before' && (
             <p className="diagram-empty muted">Run your code to see its diagram here.</p>
           )}
-          {!shown && running && <p className="diagram-empty muted">Waiting for the first call…</p>}
-          {empty && (
+          {notice === 'waiting' && (
+            <p className="diagram-empty muted">Waiting for the first call…</p>
+          )}
+          {notice === 'nothing' && (
             <p className="diagram-empty muted">
               The run made no library calls to draw. Call something from numpy, pandas or
               scikit-learn.

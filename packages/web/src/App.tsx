@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -9,6 +10,7 @@ import {
 import { FileList, OpenedNotice, UploadButton, useDropUpload } from './files/FilesUI';
 import { RestoreMenuItems, RestoreNotice } from './storage/LinkWorkUI';
 import { AutosaveNotice } from './storage/notice';
+import { clampTo, colRange, SPLITTER_PX } from './columns';
 import { DiagramPane } from './diagram/DiagramPane';
 import { InstanceDiff } from './inspect/InstanceDiff';
 import { useEdgeInspect } from './inspect/Preview';
@@ -27,9 +29,11 @@ function Splitter(props: {
   value: number;
   onChange(v: number): void;
   containerRef: React.RefObject<HTMLElement | null>;
+  range?: { min: number; max: number };
 }) {
   const { orientation, label, value, onChange, containerRef } = props;
-  const clamp = (v: number) => Math.min(80, Math.max(20, v));
+  const range = props.range ?? { min: 20, max: 80 };
+  const clamp = (v: number) => clampTo(v, range);
   const onPointerMove = (e: PointerEvent) => {
     const el = containerRef.current;
     if (!el || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
@@ -54,8 +58,8 @@ function Splitter(props: {
       role="separator"
       aria-orientation={orientation}
       aria-label={label}
-      aria-valuemin={20}
-      aria-valuemax={80}
+      aria-valuemin={Math.round(range.min)}
+      aria-valuemax={Math.round(range.max)}
       aria-valuenow={Math.round(value)}
       tabIndex={0}
       onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
@@ -187,6 +191,18 @@ export function App() {
   const [cols, setCols] = useState(35);
   const [leftRows, setLeftRows] = useState(65);
   const mainRef = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // the chosen share is kept: a window that grows again gets it back
+  const range = colRange(width);
+  const shownCols = clampTo(cols, range);
   const leftRef = useRef<HTMLElement>(null);
   const editorRef = useRef<EditorController | null>(null);
   const [cursorSite, setCursorSite] = useState<number | null>(null);
@@ -224,7 +240,9 @@ export function App() {
       <main
         className="panes"
         ref={mainRef}
-        style={{ gridTemplateColumns: `${cols}fr 6px ${100 - cols}fr` }}
+        style={{
+          gridTemplateColumns: `${shownCols}fr ${SPLITTER_PX}px ${100 - shownCols}fr`,
+        }}
       >
         <section
           className="column"
@@ -268,7 +286,8 @@ export function App() {
         <Splitter
           orientation="vertical"
           label="Resize code and diagram"
-          value={cols}
+          value={shownCols}
+          range={range}
           onChange={setCols}
           containerRef={mainRef}
         />

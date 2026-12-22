@@ -18,6 +18,7 @@ import { clampStep, nodeForSite } from '../timeline/steps';
 import './diagram.css';
 import type { DiagramPaneProps } from './DiagramPane';
 import { LegendPanel, useLegendOpen } from './LegendPanel';
+import { diagramNotice, nothingToDraw } from './notice';
 import { tooManyMessage } from './runBanner';
 import { useDocs } from './shared';
 import { canvasPoint, nearestWire } from './view';
@@ -72,6 +73,7 @@ export function TwoPaneView({
       ctlRef.current?.destroy();
       ctlRef.current = null;
       pending.current = null;
+      setError(null);
       setMounted(null);
       setHead(null);
       return;
@@ -346,7 +348,14 @@ export function TwoPaneView({
   );
   const modules = useMemo(() => (mounted ? modulesIn(mounted.model, mounted.log) : []), [mounted]);
   const truncated = model?.truncated;
-  const empty = mounted !== null && mounted.model.nodes.length === 0;
+  const notice = diagramNotice({
+    running,
+    mounted: mounted !== null,
+    visible: mounted !== null && !nothingToDraw(mounted.model, mounted.log),
+    failed: error !== null,
+    model,
+    nothing: model !== null && log !== null && nothingToDraw(model, log),
+  });
   return (
     <section className="diagram-pane" aria-label="Diagram">
       <div className="diagram-tools">
@@ -383,14 +392,19 @@ export function TwoPaneView({
       )}
       <div className="diagram-body twopane-body">
         <div className="twopane-host" ref={hostRef} data-testid="twopane">
-          {!mounted && !running && (
+          {notice === 'before' && (
             <p className="diagram-empty muted">Run your code to see its diagram here.</p>
           )}
-          {!mounted && running && (
+          {notice === 'waiting' && (
             <p className="diagram-empty muted">Waiting for the first call…</p>
           )}
-          {empty && (
-            <p className="diagram-empty muted">
+          {notice === 'drawing' && (
+            <p className="diagram-empty muted" data-testid="drawing">
+              Drawing the diagram…
+            </p>
+          )}
+          {notice === 'nothing' && (
+            <p className="diagram-empty muted" data-testid="nothing-to-draw">
               The run made no library calls to draw. Call something from numpy, pandas or
               scikit-learn.
             </p>
