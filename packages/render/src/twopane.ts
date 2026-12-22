@@ -571,10 +571,13 @@ function planCalls(
   const values: NonNullable<StagePlan['values']>[] = [];
   for (const [id, bs] of blocksOf) {
     const at = flow.above.get(id)!;
-    let y = at.y;
+    // the column grows away from its box, so the first calls of a line have theirs next to it
+    const up = at.y < flow.nodes.get(id)!.y;
+    let y = up ? at.y + at.h : at.y;
     for (const b of bs) {
+      if (up) y -= b.block.h;
       values.push({ ...b.block, x: at.x + (at.w - b.block.w) / 2, y, call: b.call });
-      y += b.block.h + ARG.gap;
+      y += up ? -ARG.gap : b.block.h + ARG.gap;
     }
   }
   values.sort((a, b) => a.call! - b.call!);

@@ -948,6 +948,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1039,6 +1040,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1113,6 +1115,7 @@
     },
     "v10.0": {
       "dtype": "object",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1130,6 +1133,7 @@
     },
     "v11.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1147,6 +1151,7 @@
     },
     "v12.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1164,6 +1169,7 @@
     },
     "v13.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1181,6 +1187,7 @@
     },
     "v14.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1197,6 +1204,7 @@
     },
     "v15.0": {
       "dtype": "bool",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1213,6 +1221,7 @@
     },
     "v16.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1233,6 +1242,7 @@
     },
     "v17.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1248,6 +1258,7 @@
     },
     "v18.0": {
       "dtype": "int32",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1263,6 +1274,7 @@
     },
     "v19.0": {
       "dtype": "int32",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1291,6 +1303,7 @@
         "float64",
         "float64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "beds",
@@ -1341,6 +1354,7 @@
     },
     "v20.0": {
       "dtype": "float64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -1379,6 +1393,7 @@
     },
     "v3.0": {
       "dtype": "float64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1416,6 +1431,7 @@
     },
     "v4.0": {
       "dtype": "bool",
+      "module": "pandas",
       "preview": {
         "columns": [
           "price"
@@ -1496,6 +1512,7 @@
           "name": "transform"
         }
       ],
+      "module": "sklearn.preprocessing._data",
       "type": "StandardScaler"
     },
     "v5.1": {
@@ -1511,6 +1528,7 @@
         "with_std": "s29"
       },
       "machine": true,
+      "module": "sklearn.preprocessing._data",
       "type": "StandardScaler"
     },
     "v6.0": {
@@ -1562,6 +1580,7 @@
           "name": "set_params"
         }
       ],
+      "module": "sklearn.svm._classes",
       "type": "SVC"
     },
     "v6.1": {
@@ -1593,9 +1612,11 @@
         "verbose": "s47"
       },
       "machine": true,
+      "module": "sklearn.svm._classes",
       "type": "SVC"
     },
     "v7.0": {
+      "module": "builtins",
       "repr": "[('scaler', StandardScaler()), ('svc', …",
       "type": "list[2]"
     },
@@ -1633,6 +1654,7 @@
           "name": "set_params"
         }
       ],
+      "module": "sklearn.pipeline",
       "type": "Pipeline"
     },
     "v8.1": {
@@ -1643,9 +1665,11 @@
         "verbose": "s24"
       },
       "machine": true,
+      "module": "sklearn.pipeline",
       "type": "Pipeline"
     },
     "v9.0": {
+      "module": "builtins",
       "repr": "[('scaler', StandardScaler()), ('svc', …",
       "type": "list[2]"
     }

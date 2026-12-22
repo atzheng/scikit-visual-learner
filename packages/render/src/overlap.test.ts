@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildGraph } from '@machines/log';
 import type { EventLog } from '@machines/log';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CARD_PAD, mountTwoPane } from './twopane';
 import type { Rect, TwoPaneController } from './twopane';
 
@@ -19,10 +19,17 @@ const names = readdirSync(ROOT)
 
 let host: HTMLElement;
 let tp: TwoPaneController | undefined;
+// `setStep` catches a layout that throws and shows a row of cards: here that must fail the test
+let errors: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  errors = vi.spyOn(console, 'error');
+});
 afterEach(() => {
   tp?.destroy();
   host?.remove();
   tp = undefined;
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
 });
 
 const num = (e: Element, a: string): number => Number(e.getAttribute(a));

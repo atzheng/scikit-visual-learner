@@ -681,6 +681,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"
@@ -716,6 +717,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"
@@ -746,6 +748,7 @@
     },
     "v3.0": {
       "dtype": "int64",
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"
@@ -775,6 +778,7 @@
     },
     "v4.0": {
       "dtype": "int64",
+      "module": "numpy",
       "preview": {
         "kind": "matrix",
         "rows": [
@@ -797,6 +801,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"
@@ -832,6 +837,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"
@@ -867,6 +873,7 @@
       "dtypes": [
         "int64"
       ],
+      "module": "pandas",
       "preview": {
         "columns": [
           "a"

@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { buildGraph, lineStageAt, shelfAt, stageAt, stateAt, valueCards } from '@machines/log';
 import type { EventLog, GraphModel, StageParticipant } from '@machines/log';
 import {
@@ -42,10 +42,17 @@ let tp: TwoPaneController | undefined;
 beforeAll(() => {
   Element.prototype.getBoundingClientRect = () => new DOMRect(10, 20, 30, 10);
 });
+// `setStep` catches a layout that throws and shows a row of cards: here that must fail the test
+let errors: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  errors = vi.spyOn(console, 'error');
+});
 afterEach(() => {
   tp?.destroy();
   host?.remove();
   tp = undefined;
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
 });
 async function open(name: string): Promise<{ model: GraphModel; log: EventLog }> {
   const log = readLog(name);
