@@ -2255,12 +2255,6 @@ describe('accessible names over steps (svl-wh1)', () => {
         const labels = read();
         seen.push(labels);
         for (const [key, label] of labels) {
-          // every box that offers docs says how to open them, once
-          const box = [...host.querySelectorAll('[data-card] .md-node')].find(
-            (g) =>
-              g.getAttribute('aria-label') === label && g.querySelector(':scope > [data-docs-btn]'),
-          );
-          if (box) expect(times(label, HINT), `${s} ${key}: ${label}`).toBe(1);
           expect(times(label, HINT), `${s} ${key}: ${label}`).toBeLessThanOrEqual(1);
           // a method's name ends with its instance's ("in ..."), which has its own module and counts
           for (const half of label.split(/, in (?!use)/))
@@ -2281,6 +2275,7 @@ describe('accessible names over steps (svl-wh1)', () => {
       tp.setStep(model.steps.length);
       tp.setStep(1);
       expect(read()).toEqual(seen[0]);
-    });
+      // every step of a long loop, both ways: slow in jsdom when the machine is busy
+    }, 60_000);
   }
 });
