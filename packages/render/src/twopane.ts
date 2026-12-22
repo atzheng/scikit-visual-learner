@@ -28,6 +28,7 @@ import type {
 import type { ELK } from 'elkjs/lib/elk-api';
 import { layout, typeText } from './layout';
 import type { Laid, LaidNode, Measure } from './layout';
+import { nodePackages, tagChip } from './modules';
 import { mount } from './mount';
 import type { DiagramController, MountOptions } from './mount';
 import {
@@ -1674,6 +1675,7 @@ export async function mountTwoPane(
     return { ...visualSize(id), ports };
   };
 
+  const packages = nodePackages(model, log);
   const root = el(doc, 'div', 'md-twopane');
   const stageSec = el(doc, 'section', 'md-stage');
   stageSec.setAttribute('aria-label', 'Current line');
@@ -1700,6 +1702,7 @@ export async function mountTwoPane(
   host.append(root);
 
   const mountOpts: MountOptions = {
+    packages,
     onSelectNode: (id) => opts.onSelectNode?.(id),
     onHoverEdge: () => undefined,
     onClickEdge: () => undefined,
@@ -1902,6 +1905,7 @@ export async function mountTwoPane(
       : 'temporary';
     c.textContent = `temporary: ${label}`;
     c.setAttribute('aria-label', `temporary ${label}, not named`);
+    tagChip(c, p, log);
     return c;
   };
   const chipSize = (p: StageParticipant): Size => {

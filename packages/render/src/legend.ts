@@ -1,5 +1,6 @@
 // Legend: explains shapes and colours (SPEC "Accessibility": every distinction also by shape, icon or text).
 // Swatches reuse the diagram's own classes inside a wrapper group, so they follow the theme and its states.
+import { moduleKey, moduleText, moduleTitle } from './modules';
 import { SVG_NS } from './svg';
 
 type Mk = (
@@ -410,5 +411,24 @@ export function createLegendList(
   details.append(summary, more);
   root.append(basic);
   if (more.childElementCount > 0) root.append(details);
+  return root;
+}
+
+/** svl-17h: one compact row, a sample of each module tag the run uses. */
+export function createModuleLegend(doc: Document, packages: readonly string[]): HTMLElement {
+  const root = doc.createElement('div');
+  root.className = 'md-legend-modules';
+  const title = doc.createElement('span');
+  title.textContent = 'Tag on a card: its module';
+  const list = doc.createElement('ul');
+  list.setAttribute('aria-label', 'Module colours');
+  for (const pkg of packages) {
+    const li = doc.createElement('li');
+    li.className = `md-mod-${moduleKey(pkg)}`;
+    li.textContent = moduleText(pkg);
+    li.title = moduleTitle(pkg);
+    list.append(li);
+  }
+  root.append(title, list);
   return root;
 }

@@ -135,7 +135,7 @@ exports[`snapshots > linreg, error 1`] = `
 <rect x="32.8" y="9" width="224" height="82" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:88c6wt.0!v2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y: Series">
+<g data-node="i:88c6wt.0!v2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y: Series, module pandas">
 <rect x="287.8" y="34" width="101" height="22" rx="11" class="md-pill">
 </rect>
 <text x="338.3" y="49" text-anchor="middle" class="md-pill-text">y: Series</text>
@@ -150,6 +150,12 @@ exports[`snapshots > linreg, error 1`] = `
 </g>
 <text x="338.3" y="103" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="345.3" y="20" width="45" height="12" rx="3">
+</rect>
+<text x="367.8" y="29" text-anchor="middle">pandas</text>
+</g>
 <rect x="278.8" y="27" width="119" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
@@ -180,7 +186,7 @@ exports[`snapshots > linreg, error 1`] = `
 <rect x="255" y="281" width="224" height="82" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:88c6wt.0#2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_train: Series">
+<g data-node="i:88c6wt.0#2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_train: Series, module pandas">
 <rect x="510" y="297" width="117" height="22" rx="11" class="md-pill">
 </rect>
 <text x="568.5" y="312" text-anchor="middle" class="md-pill-text">y_train: Series</text>
@@ -195,10 +201,16 @@ exports[`snapshots > linreg, error 1`] = `
 </g>
 <text x="568.5" y="366" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="516" y="283" width="45" height="12" rx="3">
+</rect>
+<text x="538.5" y="292" text-anchor="middle">pandas</text>
+</g>
 <rect x="501" y="290" width="135" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:88c6wt.0#3" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_test: Series">
+<g data-node="i:88c6wt.0#3" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_test: Series, module pandas">
 <rect x="667" y="288" width="110" height="22" rx="11" class="md-pill">
 </rect>
 <text x="722" y="303" text-anchor="middle" class="md-pill-text">y_test: Series</text>
@@ -213,10 +225,16 @@ exports[`snapshots > linreg, error 1`] = `
 </g>
 <text x="722" y="357" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="729" y="274" width="45" height="12" rx="3">
+</rect>
+<text x="751.5" y="283" text-anchor="middle">pandas</text>
+</g>
 <rect x="658" y="281" width="128" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="n:88c6wt.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function train_test_split">
+<g data-node="n:88c6wt.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function train_test_split, module sklearn">
 <rect x="25.799999999999997" y="144" width="476" height="84" rx="9" class="md-box">
 </rect>
 <text x="263.8" y="190" class="md-name">train_test_split</text>
@@ -274,19 +292,31 @@ exports[`snapshots > linreg, error 1`] = `
 </g>
 <text x="263.8" y="243" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-sklearn">
+<title>module sklearn</title>
+<rect x="37.8" y="134" width="51" height="12" rx="3">
+</rect>
+<text x="63.3" y="143" text-anchor="middle">sklearn</text>
+</g>
 <rect x="22.799999999999997" y="141" width="482" height="90" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:czvr3a.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object model: LinearRegression">
+<g data-node="i:czvr3a.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object model: LinearRegression, module sklearn">
 <rect x="873" y="420" width="176" height="22" rx="11" class="md-pill">
 </rect>
 <text x="961" y="435" text-anchor="middle" class="md-pill-text">model: LinearRegression</text>
 <text x="961" y="599" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-sklearn">
+<title>module sklearn</title>
+<rect x="879" y="406" width="51" height="12" rx="3">
+</rect>
+<text x="904.5" y="415" text-anchor="middle">sklearn</text>
+</g>
 <rect x="864" y="413" width="194" height="174" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="n:czvr3a.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function LinearRegression">
+<g data-node="n:czvr3a.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function LinearRegression, module sklearn">
 <rect x="811" y="300" width="136" height="60" rx="9" class="md-box">
 </rect>
 <text x="879" y="322" class="md-name">LinearRegression</text>
@@ -306,6 +336,12 @@ exports[`snapshots > linreg, error 1`] = `
 </g>
 <text x="879" y="375" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-sklearn">
+<title>module sklearn</title>
+<rect x="823" y="290" width="51" height="12" rx="3">
+</rect>
+<text x="848.5" y="299" text-anchor="middle">sklearn</text>
+</g>
 <rect x="808" y="297" width="142" height="66" rx="11" class="md-focus-ring">
 </rect>
 </g>
@@ -476,7 +512,7 @@ exports[`snapshots > loop, step 2 1`] = `
 </g>
 </g>
 <g class="md-layer-nodes">
-<g data-node="i:vwx6qg.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object model: SGDRegressor, changed: n_iter_">
+<g data-node="i:vwx6qg.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object model: SGDRegressor, module sklearn, changed: n_iter_">
 <rect x="391" y="148" width="204" height="22" rx="11" class="md-pill">
 </rect>
 <text x="493" y="163" text-anchor="middle" class="md-pill-text">model: SGDRegressor</text>
@@ -491,10 +527,16 @@ exports[`snapshots > loop, step 2 1`] = `
 </g>
 <text x="493" y="345" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-sklearn">
+<title>module sklearn</title>
+<rect x="397" y="134" width="51" height="12" rx="3">
+</rect>
+<text x="422.5" y="143" text-anchor="middle">sklearn</text>
+</g>
 <rect x="382" y="141" width="222" height="192" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="n:vwx6qg.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function SGDRegressor">
+<g data-node="n:vwx6qg.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function SGDRegressor, module sklearn">
 <rect x="343" y="28" width="108" height="60" rx="9" class="md-box">
 </rect>
 <text x="397" y="50" class="md-name">SGDRegressor</text>
@@ -514,6 +556,12 @@ exports[`snapshots > loop, step 2 1`] = `
 </g>
 <text x="397" y="103" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-sklearn">
+<title>module sklearn</title>
+<rect x="355" y="18" width="51" height="12" rx="3">
+</rect>
+<text x="380.5" y="27" text-anchor="middle">sklearn</text>
+</g>
 <rect x="340" y="25" width="114" height="66" rx="11" class="md-focus-ring">
 </rect>
 </g>
@@ -544,7 +592,7 @@ exports[`snapshots > loop, step 2 1`] = `
 <rect x="9" y="9" width="168" height="82" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:12u9exh.0!v2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y: Series">
+<g data-node="i:12u9exh.0!v2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y: Series, module pandas">
 <rect x="208" y="34" width="101" height="22" rx="11" class="md-pill">
 </rect>
 <text x="258.5" y="49" text-anchor="middle" class="md-pill-text">y: Series</text>
@@ -559,6 +607,12 @@ exports[`snapshots > loop, step 2 1`] = `
 </g>
 <text x="258.5" y="103" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="265.5" y="20" width="45" height="12" rx="3">
+</rect>
+<text x="288" y="29" text-anchor="middle">pandas</text>
+</g>
 <rect x="199" y="27" width="119" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
@@ -710,7 +764,7 @@ exports[`snapshots > split, end 1`] = `
 </g>
 </g>
 <g class="md-layer-nodes">
-<g data-node="i:im9bq3.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object df: DataFrame">
+<g data-node="i:im9bq3.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object df: DataFrame, module pandas">
 <rect x="188" y="156" width="278" height="22" rx="11" class="md-pill">
 </rect>
 <text x="327" y="171" text-anchor="middle" class="md-pill-text">df: DataFrame</text>
@@ -734,10 +788,16 @@ exports[`snapshots > split, end 1`] = `
 </g>
 <text x="327" y="359" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="194" y="142" width="45" height="12" rx="3">
+</rect>
+<text x="216.5" y="151" text-anchor="middle">pandas</text>
+</g>
 <rect x="179" y="149" width="296" height="198" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="n:im9bq3.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function read_csv">
+<g data-node="n:im9bq3.0" data-kind="call" class="md-node md-call" tabindex="0" role="button" aria-label="function read_csv, module pandas">
 <rect x="12" y="12" width="364" height="84" rx="9" class="md-box">
 </rect>
 <text x="194" y="58" class="md-name">read_csv</text>
@@ -760,6 +820,12 @@ exports[`snapshots > split, end 1`] = `
 </g>
 <text x="194" y="111" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="24" y="2" width="45" height="12" rx="3">
+</rect>
+<text x="46.5" y="11" text-anchor="middle">pandas</text>
+</g>
 <rect x="9" y="9" width="370" height="90" rx="11" class="md-focus-ring">
 </rect>
 </g>
@@ -816,7 +882,7 @@ exports[`snapshots > split, end 1`] = `
 <rect x="191" y="225" width="272" height="90" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:12opl3.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y: Series">
+<g data-node="i:12opl3.0" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y: Series, module pandas">
 <rect x="620" y="413" width="101" height="22" rx="11" class="md-pill">
 </rect>
 <text x="670.5" y="428" text-anchor="middle" class="md-pill-text">y: Series</text>
@@ -831,6 +897,12 @@ exports[`snapshots > split, end 1`] = `
 </g>
 <text x="670.5" y="482" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="677.5" y="399" width="45" height="12" rx="3">
+</rect>
+<text x="700" y="408" text-anchor="middle">pandas</text>
+</g>
 <rect x="611" y="406" width="119" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
@@ -903,7 +975,7 @@ exports[`snapshots > split, end 1`] = `
 <rect x="491" y="669" width="224" height="82" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:sn2g45.0#2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_train: Series">
+<g data-node="i:sn2g45.0#2" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_train: Series, module pandas">
 <rect x="746" y="676" width="117" height="22" rx="11" class="md-pill">
 </rect>
 <text x="804.5" y="691" text-anchor="middle" class="md-pill-text">y_train: Series</text>
@@ -918,10 +990,16 @@ exports[`snapshots > split, end 1`] = `
 </g>
 <text x="804.5" y="745" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="752" y="662" width="45" height="12" rx="3">
+</rect>
+<text x="774.5" y="671" text-anchor="middle">pandas</text>
+</g>
 <rect x="737" y="669" width="135" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="i:sn2g45.0#3" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_test: Series">
+<g data-node="i:sn2g45.0#3" data-kind="instance" class="md-node md-instance" tabindex="0" role="button" aria-label="object y_test: Series, module pandas">
 <rect x="903" y="676" width="110" height="22" rx="11" class="md-pill">
 </rect>
 <text x="958" y="691" text-anchor="middle" class="md-pill-text">y_test: Series</text>
@@ -936,10 +1014,16 @@ exports[`snapshots > split, end 1`] = `
 </g>
 <text x="958" y="745" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-pandas">
+<title>module pandas</title>
+<rect x="965" y="662" width="45" height="12" rx="3">
+</rect>
+<text x="987.5" y="671" text-anchor="middle">pandas</text>
+</g>
 <rect x="894" y="669" width="128" height="64" rx="11" class="md-focus-ring">
 </rect>
 </g>
-<g data-node="n:sn2g45.0" data-kind="call" class="md-node md-call md-current" tabindex="0" role="button" aria-label="function train_test_split, current step" aria-current="step">
+<g data-node="n:sn2g45.0" data-kind="call" class="md-node md-call md-current" tabindex="0" role="button" aria-label="function train_test_split, module sklearn, current step" aria-current="step">
 <rect x="351" y="532" width="630" height="84" rx="9" class="md-box">
 </rect>
 <text x="666" y="578" class="md-name">train_test_split</text>
@@ -1000,6 +1084,12 @@ exports[`snapshots > split, end 1`] = `
 </g>
 <text x="666" y="631" class="md-msg md-halo md-hidden">
 </text>
+<g class="md-mod-tag md-mod-sklearn">
+<title>module sklearn</title>
+<rect x="363" y="522" width="51" height="12" rx="3">
+</rect>
+<text x="388.5" y="531" text-anchor="middle">sklearn</text>
+</g>
 <rect x="348" y="529" width="636" height="90" rx="11" class="md-focus-ring">
 </rect>
 </g>

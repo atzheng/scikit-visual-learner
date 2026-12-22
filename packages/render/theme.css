@@ -24,6 +24,19 @@
   --md-changed-flash: rgba(255, 196, 0, 0.55);
   --md-badge-fill: #1c2026;
   --md-badge-text: #ffffff;
+  /* svl-17h: the module name tags, one colour per package (red stays for errors) */
+  --md-mod-sklearn: #a14505;
+  --md-mod-pandas: #8a1fc7;
+  --md-mod-numpy: #045694;
+  --md-mod-matplotlib: #0f766e;
+  --md-mod-scipy: #1e1b8f;
+  --md-mod-builtins: #4a4410;
+  --md-mod-student: #5e0a3a;
+  --md-mod-other0: #1d4ed8;
+  --md-mod-other1: #3f6212;
+  --md-mod-other2: #78350f;
+  --md-mod-other3: #334155;
+  --md-mod-text: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +58,18 @@
     --md-changed-flash: rgba(255, 180, 84, 0.5);
     --md-badge-fill: #e6e9ee;
     --md-badge-text: #14171c;
+    --md-mod-sklearn: #f0a060;
+    --md-mod-pandas: #cfa6ff;
+    --md-mod-numpy: #d5f3ff;
+    --md-mod-matplotlib: #3ee0a0;
+    --md-mod-scipy: #7f86f5;
+    --md-mod-builtins: #e8dd52;
+    --md-mod-student: #ff7ac8;
+    --md-mod-other0: #6fb7ff;
+    --md-mod-other1: #b5e38a;
+    --md-mod-other2: #d9b38c;
+    --md-mod-other3: #c2cad6;
+    --md-mod-text: #14171c;
   }
 }
 
@@ -66,6 +91,18 @@
   --md-changed-flash: rgba(255, 180, 84, 0.5);
   --md-badge-fill: #e6e9ee;
   --md-badge-text: #14171c;
+  --md-mod-sklearn: #f0a060;
+  --md-mod-pandas: #cfa6ff;
+  --md-mod-numpy: #d5f3ff;
+  --md-mod-matplotlib: #3ee0a0;
+  --md-mod-scipy: #7f86f5;
+  --md-mod-builtins: #e8dd52;
+  --md-mod-student: #ff7ac8;
+  --md-mod-other0: #6fb7ff;
+  --md-mod-other1: #b5e38a;
+  --md-mod-other2: #d9b38c;
+  --md-mod-other3: #c2cad6;
+  --md-mod-text: #14171c;
 }
 
 /* ---- diagram ---- */
@@ -428,6 +465,88 @@
   .md-diagram * {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* svl-17h: which module a box belongs to: a name tag on its top edge (modules.ts). The name is text, so the
+   colour is never the only cue. */
+.md-mod-sklearn {
+  --md-mod-c: var(--md-mod-sklearn);
+}
+.md-mod-pandas {
+  --md-mod-c: var(--md-mod-pandas);
+}
+.md-mod-numpy {
+  --md-mod-c: var(--md-mod-numpy);
+}
+.md-mod-matplotlib {
+  --md-mod-c: var(--md-mod-matplotlib);
+}
+.md-mod-scipy {
+  --md-mod-c: var(--md-mod-scipy);
+}
+.md-mod-builtins {
+  --md-mod-c: var(--md-mod-builtins);
+}
+.md-mod-student {
+  --md-mod-c: var(--md-mod-student);
+}
+.md-mod-other0 {
+  --md-mod-c: var(--md-mod-other0);
+}
+.md-mod-other1 {
+  --md-mod-c: var(--md-mod-other1);
+}
+.md-mod-other2 {
+  --md-mod-c: var(--md-mod-other2);
+}
+.md-mod-other3 {
+  --md-mod-c: var(--md-mod-other3);
+}
+.md-mod-tag rect {
+  fill: var(--md-mod-c);
+}
+.md-diagram .md-mod-tag text {
+  fill: var(--md-mod-text);
+  font-size: 10px;
+  font-weight: bold;
+}
+.md-chipcard.md-mod-chip {
+  border-left: 5px solid var(--md-mod-c);
+}
+.md-legend-modules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.md-legend div.md-legend-modules > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+}
+.md-legend .md-legend-modules li {
+  display: block;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--md-mod-c);
+  color: var(--md-mod-text);
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 14px;
+}
+@media (forced-colors: active) {
+  .md-mod-tag rect {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .md-diagram .md-mod-tag text {
+    fill: CanvasText;
+  }
+  .md-legend .md-legend-modules li {
+    border: 1px solid CanvasText;
   }
 }
 
