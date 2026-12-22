@@ -25,6 +25,7 @@ import {
   typeText,
 } from './layout';
 import type { Laid, LaidNode } from './layout';
+import { TAG_H, TAG_RISE, moduleKey, moduleTitle, nodePackages, placeTag } from './modules';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -695,6 +696,10 @@ export interface SvgDom {
   log?: EventLog;
   /** True when the host handles `onOpenDocs`: list entries are then buttons. */
   docs: boolean;
+  /** svl-17h: node id -> package. Given by a host that draws part of a graph; else read from the model. */
+  packages?: ReadonlyMap<string, string>;
+  /** The module tags are drawn (on the first `applyState`, which has the log). */
+  tagged?: boolean;
 }
 
 function nodeLabel(n: GNode, module?: string): string {
@@ -786,7 +791,7 @@ export function buildSvg(
   model: GraphModel,
   laid: Laid,
   uid = '0',
-  opts: { docs?: boolean } = {},
+  opts: { docs?: boolean; packages?: ReadonlyMap<string, string> } = {},
 ): SvgDom {
   const ARROW_ID = `md-arrow-${uid}`;
   const svg = s(
@@ -1077,7 +1082,55 @@ export function buildSvg(
     labelLayer.append(label);
     edges.set(e.id, { id: e.id, edge: e, g, label, typeEl, nameEl, anchor });
   }
-  return { svg, nodes, edges, moreLayer, model, docs: opts.docs === true };
+  const dom: SvgDom = { svg, nodes, edges, moreLayer, model, docs: opts.docs === true };
+  if (opts.packages) dom.packages = opts.packages;
+  return dom;
+}
+
+/** svl-17h: the module name tag on each box's top edge (see modules.ts). */
+function tagModules(dom: SvgDom, log: EventLog): void {
+  const doc = dom.svg.ownerDocument;
+  const packages = dom.packages ?? nodePackages(dom.model, log);
+  for (const h of dom.nodes.values()) {
+    const pkg = packages.get(h.id);
+    const n = h.node;
+    // a method drawn inside its class's card needs no tag of its own unless its module differs
+    if (!pkg || (n.parent !== null && dom.nodes.has(n.parent) && packages.get(n.parent) === pkg))
+      continue;
+    const ln = h.laid;
+    const arrows =
+      n.kind === 'call'
+        ? n.inPorts.flatMap((p) => {
+            const lp = ln.ports[p.id];
+            return lp && p.constText === undefined ? [lp.x - ln.x] : [];
+          })
+        : [];
+    const at = placeTag(ln.w, arrows, pkg);
+    // the ×n badge moves up, so that however wide it grows it stays above the tag
+    if (h.badge) {
+      h.badge.bg.setAttribute('y', String(ln.y - 22));
+      h.badge.text.setAttribute('y', String(ln.y - 10));
+    }
+    const g = s(doc, 'g', {}, `md-mod-tag md-mod-${moduleKey(pkg)}`);
+    const y = ln.y - TAG_RISE;
+    g.append(
+      s(doc, 'title', {}, '', moduleTitle(pkg)),
+      s(doc, 'rect', { x: ln.x + at.x, y, width: at.w, height: TAG_H, rx: 3 }),
+      s(
+        doc,
+        'text',
+        { x: ln.x + at.x + at.w / 2, y: y + 8.5, 'text-anchor': 'middle' },
+        '',
+        at.text,
+      ),
+    );
+    h.g.insertBefore(g, h.g.querySelector(':scope > .md-focus-ring'));
+    // not twice: `function f from sklearn.x` and every import already name it
+    if (n.kind === 'import' || new RegExp(`from ${pkg}(?![\\w])`).test(h.label)) continue;
+    h.label = `${h.label}, ${moduleTitle(pkg)}`;
+    const label = h.g.getAttribute('aria-label') ?? '';
+    h.g.setAttribute('aria-label', `${label}, ${moduleTitle(pkg)}`);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1284,6 +1337,10 @@ export function applyState(
   ctx: ApplyContext,
 ): void {
   dom.log = log;
+  if (!dom.tagged && log) {
+    tagModules(dom, log);
+    dom.tagged = true;
+  }
   const stepping = state.current !== ctx.prevCurrent;
   const mi = modelIndex(ctx.model);
   const atEnd = ctx.lastStep === null || (state.current !== null && state.current >= ctx.lastStep);

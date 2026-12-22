@@ -3,6 +3,7 @@ import { describeStep, type EventLog, type GraphModel } from '@machines/log';
 import {
   createElk,
   currentFocus,
+  modulesIn,
   mountTwoPane,
   TWO_PANE_LEGEND_ITEMS,
   type TwoPaneController,
@@ -343,6 +344,7 @@ export function TwoPaneView({
         : [],
     [mounted, step],
   );
+  const modules = useMemo(() => (mounted ? modulesIn(mounted.model, mounted.log) : []), [mounted]);
   const truncated = model?.truncated;
   const empty = mounted !== null && mounted.model.nodes.length === 0;
   return (
@@ -366,7 +368,7 @@ export function TwoPaneView({
           </span>
         )}
       </div>
-      {legendOpen && <LegendPanel items={TWO_PANE_LEGEND_ITEMS} />}
+      {legendOpen && <LegendPanel items={TWO_PANE_LEGEND_ITEMS} modules={modules} />}
       {truncated && (
         <p className="banner" role="status" data-testid="too-many">
           <span aria-hidden="true">⚠ </span>
