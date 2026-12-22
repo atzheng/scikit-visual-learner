@@ -3,7 +3,6 @@ import { stateAt, type EventLog, type GraphModel, type StepState } from '@machin
 import {
   attrRowsFor,
   createElk,
-  createLegendList,
   edgeLabelsFor,
   layout,
   mount,
@@ -25,27 +24,12 @@ import { useStore } from '../store';
 import { clampStep, nodeForSite, stepForKey } from '../timeline/steps';
 import './diagram.css';
 import { followNodes, followView, READABLE_K, unionRect } from './follow';
+import { LegendPanel, useLegendOpen } from './LegendPanel';
 import { ensureVisible, fitView, panBy, zoomAt, type View } from './panzoom';
 import { Relayouter, layoutSignature, stickyTier, type Tier } from './pipeline';
 import { tooManyMessage } from './runBanner';
 import { useDocs } from './shared';
 import { TwoPaneView } from './TwoPaneView';
-
-const LEGEND_KEY = 'machines.legendOpen';
-function readLegendOpen(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(LEGEND_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-function writeLegendOpen(open: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(LEGEND_KEY, open ? '1' : '0');
-  } catch {
-    // storage denied: the legend just starts closed next time
-  }
-}
 
 const FOLLOW_KEY = 'machines.follow';
 function readFollow(): boolean {
@@ -65,29 +49,6 @@ function writeFollow(on: boolean): void {
 const reducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The legend list, built by the renderer package and kept in the DOM while open. */
-function LegendPanel() {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const host = ref.current;
-    if (!host) return;
-    const list = createLegendList(document);
-    host.append(list);
-    return () => list.remove();
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className="md-legend diagram-legend"
-      id="diagram-legend"
-      // it scrolls and has nothing to focus inside
-      tabIndex={0}
-      role="group"
-      aria-label="Legend"
-    />
-  );
-}
-
 /** At most one layout per this long while a run streams (SPEC "Layout"). */
 export const RELAYOUT_INTERVAL_MS = 500;
 
@@ -102,6 +63,8 @@ interface Input extends Shown {
 export interface DiagramPaneProps {
   /** Site id under the editor cursor: its box gets the hover style (null clears). */
   cursorSite?: number | null;
+  /** The cursor's offset into the source, to tell a call from an expression of its arguments. */
+  cursorOffset?: number;
   /** Hooks for the inspect UI (svl-bwv.5); the pane itself does nothing with them. */
   onHoverEdge?(id: string | null, at: DOMPoint): void;
   onClickEdge?(id: string): void;
@@ -140,11 +103,8 @@ function FullDiagram({
   const autoFit = useRef(true);
   const [shown, setShown] = useState<Shown | null>(null);
   const [zoomPct, setZoomPct] = useState(100);
-  const [legendOpen, setLegendOpen] = useState(readLegendOpen);
-  const toggleLegend = () => {
-    writeLegendOpen(!legendOpen);
-    setLegendOpen(!legendOpen);
-  };
+  const [legendOpen, setLegendOpen] = useLegendOpen();
+  const toggleLegend = () => setLegendOpen(!legendOpen);
   const [followOn, setFollowOn] = useState(readFollow);
   /** A manual pan or zoom pauses following until the next step (or the Follow button). */
   const suspended = useRef(false);

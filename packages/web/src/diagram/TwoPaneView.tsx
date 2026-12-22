@@ -1,15 +1,22 @@
 import '@machines/render/theme.css';
 import { describeStep, type EventLog, type GraphModel } from '@machines/log';
-import { createElk, currentFocus, mountTwoPane, type TwoPaneController } from '@machines/render';
+import {
+  createElk,
+  currentFocus,
+  mountTwoPane,
+  TWO_PANE_LEGEND_ITEMS,
+  type TwoPaneController,
+} from '@machines/render';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DocsOpenerContext } from '../docs/opener';
 import { useStore } from '../store';
 import { SummaryText } from '../timeline/SummaryText';
-import { clampStep } from '../timeline/steps';
+import { clampStep, nodeForSite } from '../timeline/steps';
 import './diagram.css';
 import type { DiagramPaneProps } from './DiagramPane';
+import { LegendPanel, useLegendOpen } from './LegendPanel';
 import { tooManyMessage } from './runBanner';
 import { useDocs } from './shared';
 import { canvasPoint, nearestWire } from './view';
@@ -26,7 +33,13 @@ const ANIMATION_SETTLE_MS = 400;
  * The two-pane view: the object shelf and the current-line stage (`mountTwoPane`). The renderer takes a fixed
  * model, so a new model (a streamed update, a folding change) mounts a fresh controller and drops the old one.
  */
-export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneProps) {
+export function TwoPaneView({
+  cursorSite = null,
+  cursorOffset,
+  onHoverEdge,
+  onClickEdge,
+  children,
+}: DiagramPaneProps) {
   const log = useStore((s) => s.log);
   const model = useStore((s) => s.model);
   const running = useStore((s) => s.running);
@@ -239,6 +252,50 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
     return () => ro.disconnect();
   }, [fitStage, head]);
 
+  // ---- editor cursor -> the box of the call under it (no scrolling, no focus: the student is typing)
+  useEffect(() => {
+    if (!mounted) return;
+    const source = useStore.getState().runSource;
+    const cursor =
+      source !== null && cursorOffset !== undefined ? { source, offset: cursorOffset } : undefined;
+    ctlRef.current?.hover(
+      cursorSite === null
+        ? null
+        : nodeForSite(mounted.model, mounted.log, cursorSite, {
+            step: clampStep(step, mounted.model.steps.length),
+            ...(cursor ? { cursor } : {}),
+          }),
+    );
+  }, [cursorSite, cursorOffset, step, mounted]);
+
+  // ---- the legend. Escape closes it and focus returns to its button. It is last in line for Escape: while a
+  // run is going Escape stops the run (App); with focus nowhere, a pinned preview or the attribute panel
+  // closes first. With focus in the legend or on its button, it closes only the legend.
+  const [legendOpen, setLegendOpen] = useLegendOpen();
+  const legendButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!legendOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target;
+      const { running: busy, selection } = useStore.getState();
+      if (e.key !== 'Escape' || busy) return;
+      const focused =
+        t === legendButton.current ||
+        (t instanceof Element && t.closest('.diagram-legend') !== null);
+      // Safari does not focus a clicked button: `body` counts when nothing else wants the key
+      const free =
+        t === document.body && !selection.edge && !document.querySelector('.inspect-panel');
+      if (!focused && !free) return;
+      e.stopPropagation();
+      setLegendOpen(false);
+      legendButton.current?.focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [legendOpen, setLegendOpen]);
+  // the legend takes height from the diagram: keep the current call in view
+  useEffect(() => fitStage({ focus: true }), [legendOpen, fitStage]);
+
   // ---- hover and click on a wire of the stage (the wires svg takes no pointer events: hit-test its plan)
   useEffect(() => {
     const host = hostRef.current;
@@ -290,15 +347,26 @@ export function TwoPaneView({ onHoverEdge, onClickEdge, children }: DiagramPaneP
   const empty = mounted !== null && mounted.model.nodes.length === 0;
   return (
     <section className="diagram-pane" aria-label="Diagram">
-      {/* The toolbar row, drawn only when it holds something. Buttons added here (Legend, zoom) need it always. */}
-      {running && (
-        <div className="diagram-tools">
+      <div className="diagram-tools">
+        <button
+          type="button"
+          ref={legendButton}
+          className="legend-toggle"
+          aria-expanded={legendOpen}
+          aria-controls={legendOpen ? 'diagram-legend' : undefined}
+          onClick={() => setLegendOpen(!legendOpen)}
+          title="Show or hide the legend that explains the shapes and lines"
+        >
+          Legend
+        </button>
+        {running && (
           <span className="run-status" role="status">
             <span className="spinner" aria-hidden="true" />
             Running…
           </span>
-        </div>
-      )}
+        )}
+      </div>
+      {legendOpen && <LegendPanel items={TWO_PANE_LEGEND_ITEMS} />}
       {truncated && (
         <p className="banner" role="status" data-testid="too-many">
           <span aria-hidden="true">⚠ </span>

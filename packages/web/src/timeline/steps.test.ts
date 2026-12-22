@@ -1,5 +1,13 @@
-import type { CallNode, EventLog, GraphModel, InstanceNode } from '@machines/log';
+import {
+  buildGraph,
+  type CallNode,
+  type EventLog,
+  type GraphModel,
+  type InstanceNode,
+} from '@machines/log';
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { siteAt, siteRange } from '../editor/spans';
 import {
   clampStep,
   endCue,
@@ -126,5 +134,78 @@ describe('event, node and site lookups', () => {
     expect(hasLaterOutput(1, 2)).toBe(true);
     expect(hasLaterOutput(2, 2)).toBe(false);
     expect(hasLaterOutput(0, 0)).toBe(false);
+  });
+});
+
+describe('the box under the editor cursor', () => {
+  // the starter program as recorded
+  const nb = JSON.parse(
+    readFileSync(new URL('../../../../fixtures/logs/notebook.json', import.meta.url), 'utf8'),
+  ) as EventLog;
+  const graph = buildGraph(nb, { expanded: new Set() });
+  const source = readFileSync(
+    new URL('../../../../fixtures/programs/notebook.py', import.meta.url),
+    'utf8',
+  );
+  /** What is marked with the cursor just inside the first `needle` (plus `skip` characters). */
+  const at = (needle: string, skip = 0, step?: number): string | null => {
+    const offset = source.indexOf(needle) + skip + 1;
+    const site = siteAt(nb.sites, offset, source);
+    if (!site) return null;
+    const id = nodeForSite(graph, nb, site.id, {
+      cursor: { source, offset },
+      ...(step === undefined ? {} : { step }),
+    });
+    const n = graph.nodes.find((x) => x.id === id);
+    return !n ? null : n.kind === 'expr' ? `expr ${n.text}` : 'name' in n ? n.name : n.kind;
+  };
+  /** The step of the first execution of the box with this name or text. */
+  const stepOf = (name: string): number => {
+    for (const n of graph.nodes) {
+      if (!('executions' in n)) continue;
+      if (!(('name' in n && n.name === name) || ('text' in n && n.text === name))) continue;
+      return graph.steps.indexOf(n.executions[0]!.i) + 1;
+    }
+    throw new Error(name);
+  };
+
+  test('a subscript argument shares the call site: the call, unless the cursor is in it', () => {
+    expect(siteRange(source, nb.sites[0]!)).not.toBeNull();
+    expect(at('enc.fit(', 4)).toBe('OneHotEncoder.fit');
+    expect(at('X_train[["neighbourhood"]]', 2)).toBe('expr X_train[["neighbourhood"]]');
+    expect(at('enc.transform(', 4)).toBe('OneHotEncoder.transform');
+  });
+
+  test('while the argument is worked out, the call it is for; before the line, nothing', () => {
+    const arg = stepOf('X_train[["neighbourhood"]]');
+    expect(at('enc.fit(', 4, arg)).toBe('OneHotEncoder.fit');
+    expect(at('enc.fit(', 4, arg + 1)).toBe('OneHotEncoder.fit');
+    expect(at('enc.fit(', 4, arg - 1)).toBeNull();
+    expect(at('enc.fit(', 4, 0)).toBeNull();
+    expect(at('X_train[["neighbourhood"]]', 2, graph.steps.length)).toBe(
+      'expr X_train[["neighbourhood"]]',
+    );
+  });
+
+  test('a line that is only an expression marks its box, anywhere on the line', () => {
+    expect(at('y = df["price"]', 0)).toBe('expr df["price"]');
+    expect(at('df["price"]', 3)).toBe('expr df["price"]');
+    expect(at('df["price"]', 3, stepOf('df["price"]'))).toBe('expr df["price"]');
+    expect(at('df["price"]', 3, 1)).toBeNull();
+  });
+
+  test('a call site with several boxes marks the one of the current step', () => {
+    // for m in [a, b]: m.fit(X, y)  -> events 1 (a) and 2 (b) at one site, 3 elsewhere
+    const loop: GraphModel = {
+      nodes: [call('a', 1), call('b', 2)],
+      edges: [],
+      steps: [0, 1, 2, 3],
+    };
+    const log = {
+      events: [0, 1, 2, 3].map((i) => ({ i, site: i === 1 || i === 2 ? 5 : 6 })),
+      sites: [],
+    } as unknown as EventLog;
+    const mark = (step: number) => nodeForSite(loop, log, 5, { step });
+    expect([1, 2, 3, 4].map(mark)).toEqual([null, 'a', 'b', 'b']);
   });
 });

@@ -186,6 +186,7 @@ export function App() {
   const leftRef = useRef<HTMLElement>(null);
   const editorRef = useRef<EditorController | null>(null);
   const [cursorSite, setCursorSite] = useState<number | null>(null);
+  const [cursorOffset, setCursorOffset] = useState(0);
   const edgeInspect = useEdgeInspect();
   const sites = useStore((s) => s.log?.sites);
   const runSource = useStore((s) => s.runSource);
@@ -241,7 +242,10 @@ export function App() {
             <Editor
               sites={sites}
               runSource={runSource ?? undefined}
-              onSiteAtCursor={(site) => setCursorSite(site ? site.id : null)}
+              onSiteAtCursor={(site, offset) => {
+                setCursorSite(site ? site.id : null);
+                setCursorOffset(offset);
+              }}
               controllerRef={editorRef}
             />
           </div>
@@ -268,6 +272,7 @@ export function App() {
             <LoadingOverlay />
             <DiagramPane
               cursorSite={cursorSite}
+              cursorOffset={cursorOffset}
               onHoverEdge={edgeInspect.onHover}
               onClickEdge={edgeInspect.onClick}
             >
