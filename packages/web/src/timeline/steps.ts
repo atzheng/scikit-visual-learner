@@ -169,7 +169,8 @@ function siteExecs(model: GraphModel, log: EventLog): Map<number, SiteExec[]> {
       const s = eventSiteId(log, n.createdAt);
       if (s === null) continue;
       const boxes = map.get(s) ?? [];
-      const free = log.sites?.[s]?.kind === 'call' ? boxes.every((x) => x.expr) : boxes.length === 0;
+      const free =
+        log.sites?.[s]?.kind === 'call' ? boxes.every((x) => x.expr) : boxes.length === 0;
       if (free) add(n.createdAt, n.id, false);
     }
   c = { log, map };
