@@ -421,10 +421,10 @@ def test_summary_scalars_and_containers(vt: ValueTable) -> None:
         ("hi", {"type": "str", "repr": "'hi'"}),
         (None, {"type": "None", "repr": "None"}),
         (np.int64(3), {"type": "int64", "repr": "3"}),
-        ([1, 2, 3], {"type": "list[3]", "repr": "[1, 2, 3]"}),
-        ({"a": 1}, {"type": "dict[1]", "repr": "{'a': 1}"}),
+        ([1, 2, 3], {"type": "list[3]", "module": "builtins", "repr": "[1, 2, 3]"}),
+        ({"a": 1}, {"type": "dict[1]", "module": "builtins", "repr": "{'a': 1}"}),
         ((1, 2), {"type": "tuple[2]", "repr": "(1, 2)"}),
-        ([[1], [2]], {"type": "list[2]", "repr": "[[1], [2]]"}),
+        ([[1], [2]], {"type": "list[2]", "module": "builtins", "repr": "[[1], [2]]"}),
     ]
     for i, (obj, want) in enumerate(cases):
         tok = f"s{i}" if vt.classify(obj) == "scalar" else vt.token(obj)
