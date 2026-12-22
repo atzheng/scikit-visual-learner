@@ -9,7 +9,14 @@ import {
   type TwoPaneController,
 } from '@machines/render';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { DocsOpenerContext } from '../docs/opener';
 import { useStore } from '../store';
@@ -22,6 +29,8 @@ import { diagramNotice, nothingToDraw } from './notice';
 import { tooManyMessage } from './runBanner';
 import { useDocs } from './shared';
 import { canvasPoint, nearestWire } from './view';
+import { bounds, clampZoom, reveal, stepZoom, zoomKey, type ZoomKey } from './zoom';
+import { useZoomGestures, ZoomControls, type Aim } from './ZoomControls';
 
 /** At most one re-mount per this long while a run streams. */
 const REMOUNT_INTERVAL_MS = 500;
@@ -82,6 +91,11 @@ export function TwoPaneView({
   const applied = useRef<{ mounted: unknown; step: number } | null>(null);
   const scale = useRef(1);
   const shelfWidth = useRef(0);
+  /** svl-qad: the zoom the student chose; null: fitted. It lasts, over steps, lines and runs, until Fit. */
+  const userZoom = useRef<number | null>(null);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  /** The announcement; `n` counts presses, so that the same words are announced again. */
+  const [zoomSaid, setZoomSaid] = useState({ n: 0, text: '' });
   const latest = useRef({ onHoverEdge, onClickEdge });
   latest.current = { onHoverEdge, onClickEdge };
   const { openDocs, docsPanel } = useDocs();
@@ -164,8 +178,8 @@ export function TwoPaneView({
   );
 
   /**
-   * Scale the stage canvas to fit its pane, by width and by height (floor 0.6, then the stage scrolls), and
-   * show a cue while content is still below the fold.
+   * Scale the stage canvas to fit its pane, by width and by height (floor 0.6, then the stage scrolls), or to
+   * the student's zoom (svl-qad), and show a cue while content is still below the fold.
    */
   const fitStage = useCallback((opts?: { zoom?: boolean; focus?: boolean }) => {
     const ctl = ctlRef.current;
@@ -203,42 +217,48 @@ export function TwoPaneView({
       const kW = (sec.clientWidth - 18) / (w || 1);
       const reserve = sideBySide ? 0 : STAGE_RESERVE;
       const kH = (root.clientHeight - reserve - overhead - 2) / (h || 1);
-      const k = w > 0 ? Math.max(MIN_STAGE_SCALE, Math.min(1, kW, kH)) : 1;
+      const chosen = userZoom.current;
+      const k = chosen ?? (w > 0 ? Math.max(MIN_STAGE_SCALE, Math.min(1, kW, kH)) : 1);
       // CSS zoom, not a transform: the layout box shrinks with it, so the stage's height and scroll area follow
       // (and a transform would make the stage the containing block of the flying cards, which are fixed).
-      ctl.stageEl.style.zoom = k < 1 ? String(k) : '';
+      ctl.stageEl.style.zoom = k === 1 ? '' : String(k);
       scale.current = k;
+      setZoomLevel(k);
       // svl-17v: a line whose stage is still taller or wider than the pane keeps its current call in view,
       // not its top. Part of the fit, before the cards' landing places are measured, so the flight lands right.
-      const f = opts?.focus ? currentFocus(ctl.plan) : null;
+      // Zoomed by the student (svl-qad), a line of one call does too: it may no longer fit.
+      const plan = ctl.plan;
+      const box = plan?.calls?.find((c) => c.current)?.rect ?? plan?.box ?? null;
+      const f = !opts?.focus
+        ? null
+        : (currentFocus(plan) ??
+          (chosen !== null && plan
+            ? bounds([...plan.items.map((i) => i.rect), ...(box ? [box] : [])])
+            : null));
       if (f) {
         const head = sec.querySelector<HTMLElement>('.stage-head')?.offsetHeight ?? 0;
-        const base =
-          ctl.stageEl.getBoundingClientRect().top - sec.getBoundingClientRect().top + sec.scrollTop;
-        const baseX =
-          ctl.stageEl.getBoundingClientRect().left -
-          sec.getBoundingClientRect().left +
-          sec.scrollLeft;
-        const top = base + f.y * k;
-        const bottom = base + (f.y + f.h) * k;
-        // too wide with its cards: the call's own box is what must be seen
-        const box = ctl.plan?.calls?.find((c) => c.current)?.rect;
+        const at = ctl.stageEl.getBoundingClientRect();
+        const secAt = sec.getBoundingClientRect();
+        const base = at.top - secAt.top + sec.scrollTop;
+        const baseX = at.left - secAt.left + sec.scrollLeft;
+        // too big with its cards: the call's own box is what must be seen
         const across = box && f.w * k > sec.clientWidth - 24 ? box : f;
-        const left = baseX + across.x * k;
-        const right = baseX + (across.x + across.w) * k;
-        if (sec.scrollHeight > sec.clientHeight) {
-          const view = sec.clientHeight - head;
-          if (top < sec.scrollTop + head || bottom > sec.scrollTop + sec.clientHeight)
-            sec.scrollTop = Math.max(
-              0,
-              bottom - top > view ? top - head - 12 : bottom - sec.clientHeight + 12,
-            );
-        }
-        if (
-          sec.scrollWidth > sec.clientWidth &&
-          (left < sec.scrollLeft || right > sec.scrollLeft + sec.clientWidth)
-        )
-          sec.scrollLeft = Math.max(0, Math.min(right - sec.clientWidth + 12, left - 12));
+        const down = chosen !== null && box && f.h * k > sec.clientHeight - head ? box : f;
+        if (sec.scrollHeight > sec.clientHeight)
+          sec.scrollTop = reveal(
+            sec.scrollTop,
+            sec.clientHeight,
+            base + down.y * k,
+            base + (down.y + down.h) * k,
+            head,
+          );
+        if (sec.scrollWidth > sec.clientWidth)
+          sec.scrollLeft = reveal(
+            sec.scrollLeft,
+            sec.clientWidth,
+            baseX + across.x * k,
+            baseX + (across.x + across.w) * k,
+          );
       }
     }
     // a few px of blank under the last card is not "more": the cue needs real hidden content
@@ -249,6 +269,52 @@ export function TwoPaneView({
       sec.dataset.overflow = '';
     else delete sec.dataset.overflow;
   }, []);
+
+  // ---- zoom (svl-qad): the drawing scales, the plan does not
+  /** With nothing drawn there is no zooming: a level changed unseen would apply to the next run. */
+  const canZoom = mounted !== null && !nothingToDraw(mounted.model, mounted.log);
+  /** Zoom to `k` (null: fit again), keeping the drawing under `at` where it is; else the current call in view. */
+  const zoomTo = useCallback(
+    (k: number | null, at?: Aim) => {
+      const ctl = ctlRef.current;
+      const sec = ctl?.stageEl.parentElement;
+      if (!ctl || !sec || !canZoom) return;
+      // a card in flight was placed for the old zoom
+      ctl.finish();
+      const view = sec.getBoundingClientRect();
+      // a pinch over the shelf has nothing of the drawing under it
+      const over =
+        at && at.x >= view.left && at.x <= view.right && at.y >= view.top && at.y <= view.bottom;
+      const aim = over
+        ? at
+        : { x: view.left + sec.clientWidth / 2, y: view.top + sec.clientHeight / 2 };
+      const p = canvasPoint(aim.x, aim.y, ctl.stageEl.getBoundingClientRect(), scale.current);
+      userZoom.current = k === null ? null : clampZoom(k);
+      fitStage();
+      const now = ctl.stageEl.getBoundingClientRect();
+      sec.scrollLeft += now.left + p.x * scale.current - aim.x;
+      sec.scrollTop += now.top + p.y * scale.current - aim.y;
+      // the wheel and a pinch aim at a place; the buttons and keys do not
+      if (!at) fitStage({ focus: true });
+    },
+    [fitStage, canZoom],
+  );
+  const zoomCommand = (cmd: ZoomKey) => {
+    if (!canZoom) return;
+    zoomTo(cmd === 'fit' ? null : stepZoom(scale.current, cmd === 'in' ? 1 : -1));
+    const text = `${cmd === 'fit' ? 'Diagram fitted, zoom' : 'Zoom'} ${Math.round(scale.current * 100)}%`;
+    setZoomSaid((was) => ({ n: was.n + 1, text }));
+  };
+  useZoomGestures(hostRef, () => scale.current, zoomTo);
+  /** +, - and 0 while the diagram or its toolbar has the keyboard; never in the editor, which is outside. */
+  const onZoomKey = (e: ReactKeyboardEvent) => {
+    const t = e.target;
+    const cmd = zoomKey(e);
+    if (!cmd || !mounted || !(t instanceof Element)) return;
+    if (!t.closest('.twopane-host, .diagram-tools')) return;
+    e.preventDefault();
+    zoomCommand(cmd);
+  };
 
   // ---- step -> the stage
   useEffect(() => {
@@ -402,7 +468,7 @@ export function TwoPaneView({
     nothing: model !== null && log !== null && nothingToDraw(model, log),
   });
   return (
-    <section className="diagram-pane" aria-label="Diagram">
+    <section className="diagram-pane" aria-label="Diagram" onKeyDown={onZoomKey}>
       <div className="diagram-tools">
         <button
           type="button"
@@ -415,10 +481,18 @@ export function TwoPaneView({
         >
           Legend
         </button>
+        <ZoomControls
+          level={zoomLevel}
+          said={zoomSaid}
+          ready={canZoom}
+          onOut={() => zoomCommand('out')}
+          onIn={() => zoomCommand('in')}
+          onFit={() => zoomCommand('fit')}
+        />
         {running && (
           <span className="run-status" role="status">
             <span className="spinner" aria-hidden="true" />
-            Running…
+            <span className="run-text">Running…</span>
           </span>
         )}
       </div>
